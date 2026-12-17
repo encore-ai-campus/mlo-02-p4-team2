@@ -16,6 +16,16 @@
     응답 직후 alerts.after_predict 가 RECHECK·HOLD 알림을 백그라운드로 보낸다.
 
 모델은 직접 불러오지 않고 model_store.bundle() 만 쓴다(/model 과 같은 버전을 보도록).
+
+입력 만드는 방식 (모델을 보고 자동으로 고른다, 12/17 추가)
+    - 측정값 열 방식(numeric): HistGradientBoosting 처럼 측정값을 정해진 순서대로, 빈칸은 NaN 그대로 넣는 모델.
+      열 순서는 FEATURE_SCHEMA(기본: results/top_two/histgb-10-rf-09-handoff/schema/feature_columns.json, 968열).
+      모델 입력 열 수(n_features_in_)로 고른다.
+        968열 = 전체 측정값 (HistGB #10. L3 측정값도 씀)
+        723열 = 그중 L0~L2 측정값만, 원래 순서 그대로 (L3 진입 전 모델 HistGB #05)
+      L3 진입 전 지점(prior_line_end, l3_entry)에 L3 열을 쓰는 모델이 연결되면 판정 이유에 주의 문구를 남긴다.
+    - 나무 인코딩 방식(tree): 모델에 bosch_inputs 가 붙어 있으면 bosch_retrain.common.tree_inputs 방식.
+지점별 모델 이름은 환경 변수 CHECKPOINT_MODELS 로 바꿀 수 있다 (예: "l3_entry=bosch-histgb-full-numeric").
 """
 import inspect
 import json
@@ -24,6 +34,8 @@ import os
 import re
 import threading
 from datetime import datetime, timezone
+from functools import lru_cache
+from pathlib import Path
 from typing import Any, Literal
 
 import numpy as np
@@ -41,11 +53,28 @@ from serving.contract import Decision, PredictResponse, decide
 # 1. 약속: 지점 -> 모델 이름 (설호현 님 답변 2026-12-14)
 # ---------------------------------------------------------------------------
 
-MODEL_FOR_CHECKPOINT = {
+DEFAULT_MODEL_FOR_CHECKPOINT = {
     "prior_line_end": "bosch-l3-risk",  # L3 직전 라인 끝: L3 진입과 같은 정보, 같은 모델
     "l3_entry": "bosch-l3-risk",
     "l3_mid": "bosch-l3-mid-risk",
 }
+
+
+def checkpoint_models() -> dict:
+    """약속된 이름을 기본으로, 환경 변수 CHECKPOINT_MODELS("지점=모델이름,...")로 바꾼 것만 덮어쓴다.
+
+    예) CHECKPOINT_MODELS="prior_line_end=bosch-histgb-full-numeric,l3_entry=bosch-histgb-full-numeric"
+    바꾼 이름은 model_store 도 불러오도록 MODEL_NAME 또는 MODEL_NAMES 에도 넣어야 한다.
+    """
+    out = dict(DEFAULT_MODEL_FOR_CHECKPOINT)
+    for part in os.getenv("CHECKPOINT_MODELS", "").split(","):
+        point, _, name = part.partition("=")
+        if point.strip() in out and name.strip():
+            out[point.strip()] = name.strip()
+    return out
+
+
+MODEL_FOR_CHECKPOINT = checkpoint_models()
 Checkpoint = Literal["prior_line_end", "l3_entry", "l3_mid"]
 BEFORE_L3 = ("prior_line_end", "l3_entry")  # L3 기록이 있으면 안 되는 지점
 
@@ -145,8 +174,11 @@ def find_feed_problems(req: PredictRequest, spec: dict | None) -> list[str]:
         problems.append(f"측정값만 있고 그 스테이션 날짜가 없음(날짜 피드 끊김): {orphan[:5]}")
 
     if spec is not None:
-        known_stations = {PROCESS_NAME.match(n).group(1) for n in spec["process_names"] if PROCESS_NAME.match(n)}
         known_numeric = set(spec["numeric_names"])
+        if spec.get("process_names") is not None:  # 나무 인코딩: 날짜도 모델 입력이라 스테이션까지 본다
+            known_stations = {PROCESS_NAME.match(n).group(1) for n in spec["process_names"] if PROCESS_NAME.match(n)}
+        else:  # 전체 수치 열: 날짜는 입력이 아니다. 측정값이 있는 스테이션의 날짜만 받는다
+            known_stations = {COLUMN.match(n).group(1) for n in known_numeric if COLUMN.match(n)}
         unknown = [c for c in req.records if (m := COLUMN.match(c)) and (
             (m.group(2) == "D" and m.group(1) not in known_stations) or (m.group(2) == "F" and c not in known_numeric))]
         if unknown:
@@ -173,8 +205,8 @@ def write_hold_log(resp: PredictResponse, problems: list[str]) -> None:
 def get_bundle(checkpoint: str):
     """지점에 맞는 모델을 model_store 에서 꺼낸다. (bundle, 모델 이름) 또는 (None, 모델 이름).
 
-    model_store.bundle() 은 지금 bosch-l3-risk 하나만 들고 있다. bundle(name=...) 을 받게 되면 그대로 쓴다.
-    L3 중간 모델이 아직 연결되지 않았으면 None -> HOLD.
+    model_store.bundle(name=...) 로 이름을 골라 꺼낸다(김형준 님 12/17 지원). 그 이름의 모델을 못 불러왔으면 503.
+    (예전 model_store 처럼 name 을 못 받으면 기본 모델 말고는 None -> HOLD.)
     """
     name = MODEL_FOR_CHECKPOINT[checkpoint]
     try:
@@ -188,13 +220,58 @@ def get_bundle(checkpoint: str):
                                                      "error": str(e)})
 
 
+REPO_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_FEATURE_SCHEMA = REPO_ROOT / "results/top_two/histgb-10-rf-09-handoff/schema/feature_columns.json"
+
+
+@lru_cache(maxsize=4)
+def _read_full_numeric_columns(path: str) -> tuple[str, ...] | None:
+    try:
+        cols = json.loads(Path(path).read_text(encoding="utf-8"))["columns"]
+    except (OSError, ValueError, KeyError):
+        return None
+    return tuple(cols) if all(isinstance(c, str) and COLUMN.match(c) for c in cols) else None
+
+
+def full_numeric_columns() -> tuple[str, ...] | None:
+    """전체 측정값 열 순서(968개). 파일이 없으면 None."""
+    return _read_full_numeric_columns(os.getenv("FEATURE_SCHEMA", str(DEFAULT_FEATURE_SCHEMA)))
+
+
+def numeric_column_sets() -> dict:
+    """모델 입력 열 수 -> (이름, 열 순서). 968열 전체와 L0~L2만(L3 진입 전 모델, 723열)."""
+    cols = full_numeric_columns()
+    if cols is None:
+        return {}
+    before_l3 = [c for c in cols if not c.startswith("L3_")]
+    return {len(before_l3): ("before_l3", before_l3), len(cols): ("all", list(cols))}
+
+
 def feature_spec(model) -> dict | None:
-    """학습 때 쓴 입력 열 순서. 모델을 등록할 때 model.bosch_inputs = {"process_names": [...],
-    "numeric_names": [...]} 로 붙여 두면(같이 저장됨) 서빙이 같은 순서로 입력을 만든다."""
+    """학습 때 쓴 입력 열 순서와 만드는 방식.
+
+    - model.bosch_inputs = {"process_names": [...], "numeric_names": [...]} 가 붙어 있으면 나무 인코딩(tree).
+    - 붙어 있지 않아도 모델 입력 열 수가 968(전체 측정값) 또는 723(L0~L2 측정값)이면 측정값 열 방식(numeric).
+    - 둘 다 아니면 None (가짜 모델용 간이 입력).
+    """
     spec = getattr(model, "bosch_inputs", None)
     if spec and spec.get("process_names") is not None and spec.get("numeric_names") is not None:
-        return spec
+        return {"kind": "tree", **spec}
+    found = numeric_column_sets().get(getattr(model, "n_features_in_", None))
+    if found is not None:
+        columns_set, cols = found
+        return {"kind": "numeric", "columns_set": columns_set, "process_names": None, "numeric_names": cols}
     return None
+
+
+def uses_l3(spec: dict | None) -> bool:
+    return spec is not None and any(c.startswith("L3_") for c in spec["numeric_names"])
+
+
+def build_full_numeric_row(records: dict, numeric_names: list[str]):
+    """원본 기록 -> 측정값 열을 정해진 순서대로 한 줄. 빈칸(null·없는 열)은 NaN 그대로 (학습과 같음, float32)."""
+    row = [_as_number(records.get(c)) for c in numeric_names]
+    return np.array([[np.nan if v is None else v for v in row]], dtype="float32")
 
 
 def build_row(records: dict, spec: dict):
@@ -318,7 +395,12 @@ def predict(req: PredictRequest, bg: BackgroundTasks) -> PredictResponse:
         bg.add_task(alerts.after_predict, resp)
         return resp
 
-    if spec is not None:
+    if spec is not None and spec["kind"] == "numeric":
+        x = build_full_numeric_row(req.records, spec["numeric_names"])
+        note = None
+        if req.checkpoint in BEFORE_L3 and uses_l3(spec):
+            note = "L3 측정값까지 배운 모델이라 L3 진입 전 지점에서는 L3 칸이 비어 있습니다(점수가 낮게 나올 수 있음)"
+    elif spec is not None:
         x = build_row(req.records, spec)
         note = None
     else:

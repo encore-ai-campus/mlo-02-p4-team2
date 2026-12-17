@@ -61,9 +61,10 @@ def test_no_model_is_503(client):
     assert client.post("/predict", json=GOOD).status_code == 503
 
 
-def test_mid_model_not_connected_is_hold(client):
-    body = client.post("/predict", json=MID).json()
-    assert body["decision"] == "HOLD" and "bosch-l3-mid-risk" in body["reason"]
+def test_mid_model_not_connected_is_503(client):
+    """model_store.bundle(name=...) 지원(12/17) 뒤로는 그 지점 모델을 못 불러왔으면 '모델 없음' 약속대로 503."""
+    r = client.post("/predict", json=MID)
+    assert r.status_code == 503 and "bosch-l3-mid-risk" in r.json()["detail"]["message"]
 
 
 def test_mid_model_used_when_model_store_supports_name(client, monkeypatch):
@@ -133,3 +134,98 @@ def test_normal_blanks_are_scored(client, name, body):
 def test_broken_json_is_rejected(client):
     r = client.post("/predict", content=b'{"part_id": 4,', headers={"content-type": "application/json"})
     assert r.status_code == 422 and r.json()["problems"][0]["field"] == "(요청 전체)"
+
+
+# ---------------------------------------------------------------------------
+# 전체 수치 열 방식 (모델 5개 비교 1위 HistGradientBoosting 같은 모델, 12/17 추가)
+# ---------------------------------------------------------------------------
+
+FULL_COLS = ["L0_S0_F0", "L0_S0_F2", "L1_S24_F1", "L3_S29_F3"]
+
+
+@pytest.fixture()
+def full_numeric_model(tmp_path, monkeypatch):
+    """열 4개짜리 작은 HistGradientBoosting + 그 열 순서 파일. 진짜는 968열(feature_columns.json)."""
+    import numpy as np
+    from sklearn.ensemble import HistGradientBoostingClassifier
+    schema = tmp_path / "feature_columns.json"
+    schema.write_text(json.dumps({"columns": FULL_COLS}))
+    monkeypatch.setenv("FEATURE_SCHEMA", str(schema))
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=(400, len(FULL_COLS))).astype("float32")
+    x[rng.random(x.shape) < 0.5] = np.nan
+    y = (np.nan_to_num(x[:, 0]) > 0.5).astype(int)
+    model = HistGradientBoostingClassifier(max_iter=20, random_state=0).fit(x, y)
+    model_store._state["model"] = model
+    return model
+
+
+def test_full_numeric_model_uses_columns_in_order_with_nan(client, full_numeric_model):
+    import numpy as np
+    spec = predict.feature_spec(full_numeric_model)
+    assert spec["kind"] == "numeric" and spec["numeric_names"] == FULL_COLS
+    row = predict.build_full_numeric_row(GOOD["records"], FULL_COLS)[0]
+    assert row[0] == pytest.approx(0.03) and np.isnan(row[1])  # null -> NaN (0 이 아님)
+    assert row[2] == pytest.approx(-0.1) and np.isnan(row[3])  # 없는 열 -> NaN
+    expected = round(float(full_numeric_model.predict_proba(row.reshape(1, -1))[:, 1][0]), 6)
+    body = client.post("/predict", json=GOOD).json()
+    assert body["score"] == expected and body["decision"] in ("RECHECK", "PASS")
+    assert "간이 입력" not in body["reason"] and "L3 칸이 비어" in body["reason"]  # L3 열을 쓰는 모델 + L3 진입 전
+
+
+def test_before_l3_model_picks_l0_to_l2_columns(client, tmp_path, monkeypatch):
+    """L3 진입 전 모델(723열)은 전체 열 목록에서 L3_ 를 뺀 순서를 쓰고, 주의 문구가 없다."""
+    import numpy as np
+    from sklearn.ensemble import HistGradientBoostingClassifier
+    schema = tmp_path / "cols.json"
+    schema.write_text(json.dumps({"columns": FULL_COLS}))
+    monkeypatch.setenv("FEATURE_SCHEMA", str(schema))
+    rng = np.random.default_rng(1)
+    x = rng.normal(size=(300, 3)).astype("float32")
+    model = HistGradientBoostingClassifier(max_iter=10, random_state=0).fit(x, (x[:, 0] > 0).astype(int))
+    model_store._state["model"] = model
+    spec = predict.feature_spec(model)
+    assert spec["columns_set"] == "before_l3" and spec["numeric_names"] == FULL_COLS[:3]
+    body = client.post("/predict", json=GOOD).json()
+    assert body["decision"] in ("RECHECK", "PASS") and "L3 칸" not in body["reason"]
+
+
+def test_full_numeric_model_unknown_measure_is_hold(client, full_numeric_model):
+    body = client.post("/predict", json=with_(records={**GOOD["records"], "L0_S0_F99": 1.0})).json()
+    assert body["decision"] == "HOLD" and "모델이 모르는 열" in body["reason"]
+
+
+def test_checkpoint_models_can_be_renamed_by_env(monkeypatch):
+    monkeypatch.setenv("CHECKPOINT_MODELS", "l3_entry=bosch-histgb-full-numeric, prior_line_end=bosch-histgb-full-numeric,"
+                                            "unknown=x")
+    got = predict.checkpoint_models()
+    assert got == {"prior_line_end": "bosch-histgb-full-numeric", "l3_entry": "bosch-histgb-full-numeric",
+                   "l3_mid": "bosch-l3-mid-risk"}
+    monkeypatch.delenv("CHECKPOINT_MODELS")
+    assert predict.checkpoint_models() == predict.DEFAULT_MODEL_FOR_CHECKPOINT
+
+
+HANDOFF_HISTGB = predict.REPO_ROOT / "results/top_two/histgb-10-rf-09-handoff/models/hist-10.joblib"
+
+
+# 진짜 원본 열 이름으로 만든 L3 진입 요청 (GOOD 의 L1_S24_F1 은 실제 968열에 없는 시험용 이름)
+REAL_L3_ENTRY = {"part_id": 1234, "checkpoint": "l3_entry", "cutoff": 1360.52,
+                 "records": {"L0_S0_D1": 1300.1, "L0_S0_F0": 0.03, "L0_S0_F2": None,
+                             "L1_S24_D677": 1340.2, "L1_S24_F679": 0.0}}
+PRE_L3_HISTGB = predict.REPO_ROOT / "results/top_two/pre-l3-histgb-05-rf-03/models/hist-5.joblib"
+
+
+@pytest.mark.parametrize("path,n,columns_set", [(HANDOFF_HISTGB, 968, "all"), (PRE_L3_HISTGB, 723, "before_l3")],
+                         ids=["histgb10_968", "pre_l3_histgb05_723"])
+def test_team_models_score_real_request(client, monkeypatch, path, n, columns_set):
+    """저장소의 실제 팀 모델 파일(HistGB #10 968열, L3 진입 전 HistGB #05 723열)로 /predict 가 점수를 내는지."""
+    import joblib
+    if not path.exists():
+        pytest.skip(f"모델 파일이 없음: {path.name}")
+    monkeypatch.delenv("FEATURE_SCHEMA", raising=False)
+    model_store._state["model"] = joblib.load(path)
+    spec = predict.feature_spec(model_store._state["model"])
+    assert spec["columns_set"] == columns_set and len(spec["numeric_names"]) == n
+    body = client.post("/predict", json=REAL_L3_ENTRY).json()
+    assert 0 <= body["score"] <= 1 and body["decision"] in ("RECHECK", "PASS"), body
+    assert ("L3 칸이 비어" in body["reason"]) == (columns_set == "all")

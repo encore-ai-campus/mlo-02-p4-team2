@@ -2,4 +2,5 @@
 *
 !serving/
 !bosch_retrain/common.py
+!results/top_two/histgb-10-rf-09-handoff/schema/feature_columns.json
 serving/__pycache__

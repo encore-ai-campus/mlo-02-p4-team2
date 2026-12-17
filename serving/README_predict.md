@@ -20,7 +20,40 @@ python -m tools.predict_evidence run                    # 켜 둔 API에 시험 
 | 지점 `checkpoint` | 모델 |
 |---|---|
 | `prior_line_end`, `l3_entry` | `bosch-l3-risk` |
-| `l3_mid` | `bosch-l3-mid-risk` (model_store 연결 전까지 HOLD) |
+| `l3_mid` | `bosch-l3-mid-risk` (아직 등록 전이면 503) |
+
+지점별 이름은 환경 변수 `CHECKPOINT_MODELS`(예: `l3_entry=bosch-histgb-full-numeric`)로 바꿀 수 있습니다.
+
+## 최적 모델 연결 (12/17, 모델 5개 비교 뒤)
+모델 5개(랜덤포레스트, 의사결정나무, 로지스틱회귀, 엑스트라 트리, HistGradientBoosting) 비교에서 HistGradientBoosting(HGB)이 1위였습니다.
+HGB는 측정값을 정해진 순서대로, 빈칸은 NaN 그대로 받습니다. `/predict`는 모델 입력 열 수를 보고 입력 방식을 자동으로 고릅니다.
+
+| 모델 입력 열 수 | 입력 방식 | 예 |
+|---|---|---|
+| 968 | 측정값 전체, `feature_columns.json` 순서, 빈칸 NaN | HistGB #10 (`results/top_two/histgb-10-rf-09-handoff`, MLflow `bosch-histgb-full-numeric`) |
+| 723 | 그중 L0~L2 측정값만, 같은 순서 | L3 진입 전 HistGB #05 (`results/top_two/pre-l3-histgb-05-rf-03`) |
+| `bosch_inputs`가 붙은 모델 | 날짜 요약 + 빈칸 0 + 관측여부 (`tree_inputs`) | 예전 랜덤포레스트 방식 |
+
+**L3 진입 직전 기준**: `prior_line_end`, `l3_entry` 요청에는 L3 기록이 없습니다. 그래서 이 지점에는 L0~L2만 쓰는 723열 모델을 권합니다.
+968열 모델을 이 지점에 연결하면 L3 칸이 늘 비어 있어 판정 이유에 주의 문구를 남깁니다.
+
+**재검사 기준 점수 (상위 5%)**: 723열 HGB #05는 확률 0.5 기준으로는 불량을 하나도 못 잡았습니다(Test 0/965). 그래서 0.5 대신
+Validation 부품 중 위험 점수 상위 5%에 드는 점수를 기준으로 씁니다. 원본 데이터가 있는 PC에서:
+```bash
+python -m tools.top5_threshold --matrix data/pre_l3/<실행 폴더>/sorted_numeric.npy --response data/pre_l3/<실행 폴더>/response.npy \
+    --split results/top_two/pre-l3-histgb-05-rf-03/split.json --model results/top_two/pre-l3-histgb-05-rf-03/models/hist-5.joblib
+```
+(`data/pre_l3/...` 배열은 `experiments/top_two/pre_l3/README.md`대로 만든 것.) 나온 `threshold`를 모델 버전 태그 `recheck_threshold`나 환경 변수 `RECHECK_THRESHOLD`에 넣습니다.
+
+**배포 설정 예** (코드 수정 없이 설정값만):
+```
+MODEL_NAME=bosch-l3-risk                     # L3 진입 전 HGB #05 를 이 이름으로 등록한 경우 (권장)
+# 968열 HGB #10 을 쓰려면:
+# CHECKPOINT_MODELS=prior_line_end=bosch-histgb-full-numeric,l3_entry=bosch-histgb-full-numeric
+# MODEL_NAME=bosch-histgb-full-numeric
+RECHECK_THRESHOLD=<top5_threshold 결과>      # 등록 태그 recheck_threshold 가 없을 때
+```
+MLflow 등록 스크립트(`tools/mlflow/register_candidate.py`)는 지금 별칭 `champion`과 `recheck_threshold` 태그를 붙이지 않습니다. 서빙은 `MODEL_ALIAS`(기본 champion) 버전을 불러오니, 등록 담당께 별칭·태그를 부탁하거나 `MODEL_ALIAS`를 맞춰 주세요.
 
 ## 판정 흐름
 | 상황 | 결과 |
@@ -31,7 +64,7 @@ python -m tools.predict_evidence run                    # 켜 둔 API에 시험 
 | 기준 점수(`recheck_threshold` 태그)가 없음 | HOLD |
 | 점수 ≥ 기준 / 미만 | RECHECK(알림) / PASS |
 
-값이 null이거나 열이 아예 없는 것은 **정상 빈칸**이라 0 + 관측여부 열로 바꿔 점수를 매깁니다(학습과 같은 `tree_inputs`).
+값이 null이거나 열이 아예 없는 것은 **정상 빈칸**이라 그대로 점수를 매깁니다(HGB는 NaN 그대로, 예전 방식은 0 + 관측여부 열).
 
 ## 모델을 등록하는 분께 (JY 님, 설호현 님)
 서빙이 학습과 같은 열 순서로 입력을 만들 수 있게, 등록 전에 열 목록을 모델에 붙여 주세요.
