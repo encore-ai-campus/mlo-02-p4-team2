@@ -1,6 +1,8 @@
-# 예측 API 이미지에 들어가는 것만 (Airflow 제외). 버전은 requirements-ops.txt 와 같게.
+# 예측 API 이미지에 들어가는 것만 (Airflow 제외). 버전은 tools/mlflow/requirements.txt 와 같게.
+# 등록 모델(HistGB #05, NaN 랜덤포레스트)이 scikit-learn 1.9.1로 학습돼 같은 버전이어야 열린다(1.10.0에서는 랜덤포레스트가 안 열림).
 mlflow==3.18.1
-scikit-learn==1.10.0
+scikit-learn==1.9.1
+skops==0.16.0
 fastapi
 uvicorn
 httpx
