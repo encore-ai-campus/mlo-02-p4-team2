@@ -1,7 +1,7 @@
 {
   "uid": "bosch-airflow-evidently",
-  "title": "Bosch Airflow · Evidently",
-  "tags": ["bosch", "airflow", "evidently"],
+  "title": "Bosch Airflow · Evidently · MLflow",
+  "tags": ["bosch", "airflow", "evidently", "mlflow"],
   "schemaVersion": 39,
   "refresh": "30s",
   "time": {"from": "now-6h", "to": "now"},
@@ -105,6 +105,42 @@
       "datasource": {"type": "prometheus", "uid": "prometheus"},
       "fieldConfig": {"defaults": {"decimals": 0}, "overrides": []},
       "targets": [{"refId": "A", "expr": "bosch_evidently_missing_alert_stations", "instant": true, "legendFormat": "스테이션"}]
+    },
+    {
+      "id": 10,
+      "title": "MLflow 지표 수집 상태",
+      "type": "stat",
+      "gridPos": {"x": 0, "y": 26, "w": 6, "h": 4},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"mappings": [{"type": "value", "options": {"0": {"text": "중단", "color": "red"}, "1": {"text": "수집 중", "color": "green"}}}]}, "overrides": []},
+      "targets": [{"refId": "A", "expr": "up{namespace=\"mlops\",service=\"mlflow\"}", "instant": true, "legendFormat": "MLflow"}]
+    },
+    {
+      "id": 11,
+      "title": "MLflow 5xx 오류 비율 (최근 5분)",
+      "type": "stat",
+      "gridPos": {"x": 6, "y": 26, "w": 6, "h": 4},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "percentunit", "decimals": 2}, "overrides": []},
+      "targets": [{"refId": "A", "expr": "(sum(rate(mlflow_http_request_total{status=~\"5..\"}[5m])) or vector(0)) / clamp_min(sum(rate(mlflow_http_request_total[5m])), 1e-9)", "instant": true, "legendFormat": "5xx"}]
+    },
+    {
+      "id": 12,
+      "title": "MLflow 초당 요청 수 (상태 코드별)",
+      "type": "timeseries",
+      "gridPos": {"x": 12, "y": 26, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "reqps"}, "overrides": []},
+      "targets": [{"refId": "A", "expr": "sum by (status) (rate(mlflow_http_request_total[5m]))", "legendFormat": "{{status}}"}]
+    },
+    {
+      "id": 13,
+      "title": "MLflow 평균 응답 시간",
+      "type": "timeseries",
+      "gridPos": {"x": 0, "y": 30, "w": 12, "h": 4},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []},
+      "targets": [{"refId": "A", "expr": "sum(rate(mlflow_http_request_duration_seconds_sum[5m])) / sum(rate(mlflow_http_request_duration_seconds_count[5m]))", "legendFormat": "평균"}]
     }
   ]
 }

@@ -3,6 +3,7 @@ kind: Kustomization
 namespace: monitoring
 resources:
   - airflow-servicemonitor.yaml
+  - mlflow-servicemonitor.yaml
   - evidently-exporter.yaml
 configMapGenerator:
   - name: bosch-evidently-exporter
