@@ -14,10 +14,10 @@ from urllib.request import Request, urlopen
 
 from airflow.providers.standard.operators.trigger_dagrun import DagIsPaused, TriggerDagRunOperator
 from airflow.sdk import Param, dag, get_current_context, task
+from bosch_training_targets import MODEL_NAMES, TRAINING_TARGETS
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FEATURE_SCHEMA = REPO_ROOT / "results/top_two/histgb-10-rf-09-handoff/schema/feature_columns.json"
-TRAINING_DAG_ID = "bosch_model_training"
 LOG = logging.getLogger(__name__)
 
 
@@ -30,15 +30,16 @@ def notify_trigger_failure(context: dict) -> None:
     task = context["ti"]
     error = context.get("exception")
     batch_id = task.xcom_pull(task_ids="prepare_training_batch", key="batch_id")
+    target = task.xcom_pull(task_ids="prepare_training_batch", key="target_dag_id")
     reason = type(error).__name__
     action = "Airflow에서 호출 태스크 로그를 확인하세요."
     if isinstance(error, DagIsPaused):
-        reason = f"{reason} · {TRAINING_DAG_ID} 일시정지"
+        reason = f"{reason} · {target} 일시정지"
         action = "재학습 DAG의 일시정지 상태를 확인한 뒤 재처리 여부를 결정하세요."
 
     lines = [
         f"[운영 실패] 재학습 호출 실패 · {reason}",
-        f"대상 DAG {TRAINING_DAG_ID}",
+        f"대상 DAG {target or '확인 불가'}",
         f"Run {task.dag_id} / {task.run_id}",
         f"배치 ID {batch_id or '확인 불가'}",
         action,
@@ -199,22 +200,26 @@ def prepare_batch(numeric_csv: str, date_csv: str, storage: Path) -> dict:
     params={
         "numeric_csv": Param(type="string", minLength=1, description="Absolute path to a completed numeric CSV."),
         "date_csv": Param(type="string", minLength=1, description="Absolute path to a completed date CSV."),
-        "model": Param("histgb", enum=["histgb", "random_forest", "both"], description="Model configuration."),
+        "checkpoint": Param(type="string", enum=list(TRAINING_TARGETS), description="Serving checkpoint to retrain."),
+        "model": Param("histgb", enum=[*MODEL_NAMES, "both"], description="Model configuration."),
     },
 )
 def bosch_training_data():
     @task(retries=0, multiple_outputs=True)
     def prepare_training_batch() -> dict:
         params = get_current_context()["params"]
+        checkpoint = params["checkpoint"]
+        target_dag_id = TRAINING_TARGETS[checkpoint][0]
         airflow_home = Path(os.getenv("AIRFLOW_HOME", Path.home() / "airflow")).expanduser().resolve()
         batch = prepare_batch(params["numeric_csv"], params["date_csv"], airflow_home / "bosch-training-batches")
-        LOG.info("Prepared batch %s for training run %s", batch["manifest_path"], batch["training_run_id"])
-        return {**batch, "model": params["model"]}
+        LOG.info("Prepared batch %s for %s run %s", batch["manifest_path"], target_dag_id, batch["training_run_id"])
+        return {**batch, "model": params["model"], "target_dag_id": target_dag_id}
 
     batch = prepare_training_batch()
     TriggerDagRunOperator(
         task_id="trigger_training",
-        trigger_dag_id=TRAINING_DAG_ID,
+        # Airflow records trigger dependencies before resolving templates, so the DAG ID must be a string.
+        trigger_dag_id=str(batch["target_dag_id"]),
         trigger_run_id=batch["training_run_id"],
         conf={
             "numeric_csv": batch["numeric_csv"],

@@ -11,10 +11,11 @@ from urllib.parse import quote
 
 import httpx
 from airflow.sdk import BaseHook, Param, dag, get_current_context, task
+from bosch_training_targets import TRAINING_TARGETS
 
 CONNECTION_ID = "bosch_health_api"
-MONITORED_DAGS = ("bosch_training_data", "bosch_model_training")
-TRAINING_DATA_DAG_ID, MODEL_TRAINING_DAG_ID = MONITORED_DAGS
+TRAINING_DATA_DAG_ID = "bosch_training_data"
+MONITORED_DAGS = (TRAINING_DATA_DAG_ID, *(target[0] for target in TRAINING_TARGETS.values()))
 LOG = logging.getLogger(__name__)
 
 
@@ -71,7 +72,9 @@ def failure_details(client: httpx.Client, path: str, dag_id: str) -> list[dict]:
                 if isinstance(error, dict)
             ):
                 detail["reason"] = "target_dag_paused"
-                detail["target_dag_id"] = MODEL_TRAINING_DAG_ID
+                target = optional_detail(client, f"{tasks_path}/prepare_training_batch/xcomEntries/target_dag_id")
+                if target.get("value") in MONITORED_DAGS[1:]:
+                    detail["target_dag_id"] = target["value"]
         failures.append(detail)
     # DAG가 시간 초과 등으로 실패한 경우에도 실행 단위로 기록한다.
     return failures or [{}]

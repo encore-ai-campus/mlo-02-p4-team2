@@ -53,7 +53,7 @@ MODEL_NAME=bosch-l3-risk                     # L3 진입 전 HGB #05 를 이 이
 # MODEL_NAME=bosch-histgb-full-numeric
 RECHECK_THRESHOLD=<top5_threshold 결과>      # 등록 태그 recheck_threshold 가 없을 때
 ```
-MLflow 등록 스크립트(`tools/mlflow/register_candidate.py`)는 지금 별칭 `champion`과 `recheck_threshold` 태그를 붙이지 않습니다. 서빙은 `MODEL_ALIAS`(기본 champion) 버전을 불러오니, 등록 담당께 별칭·태그를 부탁하거나 `MODEL_ALIAS`를 맞춰 주세요.
+지점별 Airflow 학습 DAG는 MLflow 후보 버전에 Validation에서 결정한 `recheck_threshold` 태그를 기록합니다. 서빙은 `MODEL_ALIAS`(기본 `champion`)가 지정된 버전을 불러옵니다. 후보를 평가하고 승인한 뒤 운영 별칭을 지정합니다.
 
 ## 판정 흐름
 | 상황 | 결과 |

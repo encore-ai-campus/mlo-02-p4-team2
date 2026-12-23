@@ -1,6 +1,13 @@
-# Bosch 학습 DAG 로컬 실행
+# Bosch 운영 모델 재학습 DAG
 
-`bosch_model_training`은 수동으로 실행합니다. CSV 입력을 확인하고 [기존 재학습 스크립트](../results/top_two/histgb-10-rf-09-handoff/training/retrain_selected.py)를 호출한 뒤 모델과 평가 파일을 검증합니다. 검증 결과에 HistGB가 있으면 [기존 등록 스크립트](../tools/mlflow/register_candidate.py)로 MLflow 후보 버전을 등록합니다. Airflow의 DAG 폴더는 이 저장소의 `pipelines/dags`를 가리켜야 합니다.
+Airflow의 운영 재학습 DAG는 지점별로 수동 실행합니다. CSV 입력을 확인하고 [지점별 학습 스크립트](checkpoint_training.py)에서 부품별 판정 시각을 계산한 뒤, 그 시각 전에 측정이 끝난 값으로 학습합니다. 데이터는 판정 시각과 부품 ID 순으로 Train 60%, Validation 20%, Test 20%로 분할합니다. Validation 상위 5% 점수를 재검사 기준으로 정하고 같은 기준을 Test에 적용합니다.
+
+| 지점 | 재학습 DAG | 모델 입력 | MLflow 후보 등록 대상 |
+|---|---|---|---|
+| `l3_entry` · L3 진입 직전 | `bosch_l3_entry_training` | L3 첫 관측 전 L0~L2 측정값 723열 | `bosch-l3-risk` |
+| `l3_mid` · L3 중간 | `bosch_l3_mid_training` | 968열 중 L3 중간 도달 전에 측정이 끝난 값 | `bosch-l3-mid-risk` |
+
+두 DAG 모두 표에 적힌 입력 스키마를 확인한 뒤 [등록 스크립트](../tools/mlflow/register_candidate.py)로 해당 Registry에 HistGB 후보를 등록합니다. 등록 시 `checkpoint`와 `recheck_threshold` 태그를 남깁니다. 서빙 버전 교체는 팀 승인 절차에서 진행합니다. Airflow DAG 폴더는 이 저장소의 `pipelines/dags`를 가리켜야 합니다.
 
 ## 학습 환경 준비
 
@@ -36,21 +43,21 @@ mkdir -p "$HOME/bosch-mlflow/artifacts"
 
 ## 수동 실행과 결과 확인
 
-Airflow UI의 `bosch_model_training`에서 일시정지를 해제하고 **Trigger Dag**를 선택합니다.
+Airflow UI에서 원하는 지점의 학습 DAG를 활성화하고 **Trigger Dag**를 선택합니다.
 
 - `numeric_csv`와 `date_csv`에는 Airflow에서 읽을 수 있는 원본 CSV의 절대 경로를 입력합니다. WSL에서는 Windows의 `C:` 드라이브를 `/mnt/c/` 아래에서 찾을 수 있습니다.
 - `model`은 `histgb`(기본값), `random_forest`, `both` 중에서 선택합니다.
-- 실행 결과 경로는 `retrain` 태스크 로그에서 볼 수 있습니다. `$AIRFLOW_HOME/bosch-training/`(기본 `~/airflow/bosch-training/`) 아래에 실행별 폴더와 `try-01-*`, `try-02-*` 같은 시도별 폴더가 생깁니다. 각 시도의 `training.log`는 해당 시도 폴더에 남습니다.
+- 실행 결과 경로는 `retrain` 태스크 로그에서 볼 수 있습니다. `$AIRFLOW_HOME/bosch-training/<checkpoint>/`(기본 `~/airflow/bosch-training/<checkpoint>/`) 아래에 실행별 폴더와 `try-01-*`, `try-02-*` 같은 시도별 폴더가 생깁니다. 각 시도의 `training.log`는 해당 시도 폴더에 남습니다.
 - 재학습이 실패하면 Airflow가 30초 뒤 한 번 더 시도합니다. `verify_artifacts` 로그에 기록된 `manifest.json`에는 검증을 끝낸 모델, 산출물 목록, 분할별 건수가 들어 있습니다.
 - HistGB를 학습한 실행은 검증 완료 후 `register_mlflow_candidate`에서 후보를 등록합니다. `random_forest`만 학습한 실행은 등록 태스크를 건너뜁니다.
 - 등록 태스크의 로그와 XCom에서 Airflow Run ID, MLflow Run ID, Registry 버전, 완료 기록 경로를 볼 수 있습니다. 검증한 `manifest.json`과 모델 파일의 해시가 모두 같은 버전이 있으면 등록 태스크를 다시 실행해도 기존 버전과 Tracking Run을 재사용합니다.
 
 ## 새 학습 데이터 배치 제출
 
-새 CSV 쌍을 받으면 `bosch_training_data`와 `bosch_model_training`의 일시정지를 해제한 뒤, `bosch_training_data`를 수동 실행합니다. `numeric_csv`와 `date_csv`에 작성이 끝난 CSV의 절대 경로를 넣고 `model`을 선택합니다.
+새 CSV 쌍을 받으면 `bosch_training_data`와 대상 학습 DAG를 활성화한 뒤, `bosch_training_data`를 수동 실행합니다. `numeric_csv`와 `date_csv`에 원본 CSV의 절대 경로를 넣고 `checkpoint`에 `l3_entry` 또는 `l3_mid`를 지정합니다. 같은 배치로 두 지점을 학습하려면 지점별로 한 번씩 제출합니다.
 
 1. `prepare_training_batch`가 두 CSV의 헤더, 부품 `Id`의 중복과 일치 여부, 각 부품의 `Response` 값(`0` 또는 `1`)을 검사합니다. 준비가 끝난 CSV 사본과 건수·SHA-256은 `$AIRFLOW_HOME/bosch-training-batches/<batch_id>/`에 보관합니다. `AIRFLOW_HOME`의 기본 경로는 `~/airflow`입니다.
-2. `trigger_training`은 검증된 CSV 사본을 `bosch_model_training`에 전달하고 `batch__<batch_id>` Run을 생성합니다. 배치 ID는 두 CSV의 내용으로 계산합니다. 같은 내용의 파일을 다시 제출하면 `trigger_training`이 `skipped`로 끝나고 기존 학습 Run을 볼 수 있습니다. 재학습 DAG가 이미 일시정지 상태라면 호출 태스크가 실패하고 하위 Run은 생성되지 않습니다. 실패 상태와 로그는 상위 Run에 남습니다.
+2. `trigger_training`은 검증된 CSV 사본을 선택한 지점의 학습 DAG에 전달하고 `batch__<batch_id>` Run을 생성합니다. 배치 ID는 두 CSV의 내용으로 계산합니다. 같은 지점에 같은 배치를 다시 제출하면 `trigger_training`이 `skipped`로 끝납니다. 대상 DAG가 일시정지 상태라면 호출 태스크가 실패하고 상위 Run에 로그가 남습니다. 전체 공정 재학습 DAG를 대신해 위 두 지점 DAG를 사용하며, 이전 배치 Run을 이관하려면 지점을 명시해 다시 제출합니다.
 3. 학습 Run의 `manifest.json`에서 `data_batch`를 확인하면 어떤 배치와 `batch_manifest.json`을 사용했는지 추적할 수 있습니다. 입력 오류는 준비 DAG의 로그에 남습니다.
 
 ### 재학습 호출 실패 알림
@@ -61,7 +68,7 @@ Airflow UI의 `bosch_model_training`에서 일시정지를 해제하고 **Trigge
 
 ## 학습 파이프라인 상태 점검
 
-`bosch_pipeline_health`는 `bosch_training_data`와 `bosch_model_training`의 최근 실패, 오래 대기하거나 실행 중인 Run, 마지막 성공 Run을 조회합니다. Airflow Connection `bosch_health_api`에 두 DAG의 Run, 태스크 로그, XCom을 읽을 수 있는 계정을 설정합니다. 로컬 Simple Auth 환경에서는 연결 유형을 HTTP로 지정하고 Host `127.0.0.1`, Schema `http`, Port `8080`과 계정의 Login, Password를 입력합니다.
+`bosch_pipeline_health`는 `bosch_training_data`, `bosch_l3_entry_training`, `bosch_l3_mid_training`의 최근 실패, 오래 대기하거나 실행 중인 Run, 마지막 성공 Run을 조회합니다. Airflow Connection `bosch_health_api`에 이 DAG들의 Run, 태스크 로그, XCom을 읽을 수 있는 계정을 설정합니다. 로컬 Simple Auth 환경에서는 연결 유형을 HTTP로 지정하고 Host `127.0.0.1`, Schema `http`, Port `8080`과 계정의 Login, Password를 입력합니다.
 
 Connection을 설정한 후 `bosch_pipeline_health`를 수동 실행하면 최근 24시간의 실패와 15분 이상 정체된 Run을 확인합니다. 실행 화면에서 `lookback_hours`와 `stale_minutes`를 바꿀 수 있습니다. `trigger_training`이 실패하면 배치 준비 태스크의 XCom에서 배치 ID를 조회합니다. 호출 로그에서 `DagIsPaused`가 확인되면 `reason=target_dag_paused`와 대상 DAG ID를 기록합니다. XCom 또는 로그 조회가 실패하면 확인 가능한 Run ID와 태스크 정보로 점검을 계속합니다.
 

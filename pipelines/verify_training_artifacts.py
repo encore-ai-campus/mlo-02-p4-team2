@@ -49,12 +49,24 @@ def verify_metrics(metrics: dict, split: dict, label: str) -> None:
             raise ValueError(f"{metric} does not match the confusion counts: {label}")
 
 
-def verify_output(output_dir: Path, feature_count: int, models: list[str]) -> dict:
+def verify_output(output_dir: Path, feature_count: int, models: list[str], checkpoint: str | None = None) -> dict:
     files = ["metrics.json", "split.json"]
-    splits = verify_splits(json.loads((output_dir / "split.json").read_text(encoding="utf-8")))
+    report = json.loads((output_dir / "split.json").read_text(encoding="utf-8"))
+    splits = verify_splits(report)
     metrics = json.loads((output_dir / "metrics.json").read_text(encoding="utf-8"))
     if set(metrics) != set(models):
         raise ValueError("The metrics must cover exactly the requested models.")
+
+    thresholds = {}
+    if checkpoint:
+        from pipelines.checkpoint_training import feature_columns
+
+        schema = json.loads((output_dir / "feature_columns.json").read_text(encoding="utf-8"))["columns"]
+        if report.get("checkpoint") != checkpoint or schema != feature_columns(checkpoint):
+            raise ValueError("The verified split and feature schema must match the requested checkpoint.")
+        if len(schema) != feature_count or report.get("feature_count") != feature_count:
+            raise ValueError("Checkpoint report and model feature count do not match.")
+        files.append("feature_columns.json")
 
     for name in models:
         model_file = f"{name}_retrained.joblib"
@@ -66,14 +78,24 @@ def verify_output(output_dir: Path, feature_count: int, models: list[str]) -> di
             raise ValueError(f"Expected Validation and Test metrics for {name}.")
         for phase in ("Validation", "Test"):
             verify_metrics(metrics[name][phase], splits[phase], f"{name}/{phase}")
+        if checkpoint:
+            threshold = metrics[name]["Validation"].get("threshold")
+            if type(threshold) not in (int, float) or not 0 <= threshold <= 1:
+                raise ValueError(f"Invalid Validation recheck threshold: {name}")
+            if metrics[name]["Test"].get("threshold") != threshold:
+                raise ValueError(f"Test must reuse the Validation recheck threshold: {name}")
+            thresholds[name] = threshold
 
-    if "random_forest" in models:
+    if "random_forest" in models and not checkpoint:
         fill = np.load(output_dir / "fill.npy", allow_pickle=False)
         if fill.shape != (feature_count,) or not np.isfinite(fill).all():
             raise ValueError("fill.npy must contain one finite replacement value per feature.")
         files.append("fill.npy")
 
-    return {"files": files, "split_counts": {name: splits[name]["count"] for name in SPLITS}}
+    verified = {"files": files, "split_counts": {name: splits[name]["count"] for name in SPLITS}}
+    if checkpoint:
+        verified["recheck_thresholds"] = thresholds
+    return verified
 
 
 if __name__ == "__main__":
@@ -81,5 +103,6 @@ if __name__ == "__main__":
     parser.add_argument("output_dir", type=Path)
     parser.add_argument("feature_count", type=int)
     parser.add_argument("models", nargs="+", choices=("histgb", "random_forest"))
+    parser.add_argument("--checkpoint", choices=("l3_entry", "l3_mid"))
     args = parser.parse_args()
-    print(json.dumps(verify_output(args.output_dir, args.feature_count, args.models)))
+    print(json.dumps(verify_output(args.output_dir, args.feature_count, args.models, args.checkpoint)))

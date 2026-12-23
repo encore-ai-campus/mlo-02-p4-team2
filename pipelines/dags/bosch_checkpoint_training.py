@@ -1,4 +1,4 @@
-"""Run the selected Bosch training configurations in local Airflow."""
+"""Run candidate training separately for each Bosch serving checkpoint."""
 
 import csv
 import hashlib
@@ -12,13 +12,10 @@ from tempfile import NamedTemporaryFile, mkdtemp
 
 from airflow.sdk import Param, dag, get_current_context, task
 from airflow.sdk.exceptions import AirflowFailException, AirflowSkipException
+from bosch_training_targets import MODEL_NAMES, TRAINING_TARGETS
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-HANDOFF = REPO_ROOT / "results" / "top_two" / "histgb-10-rf-09-handoff"
-TRAIN_SCRIPT = HANDOFF / "training" / "retrain_selected.py"
-FEATURE_SCHEMA = HANDOFF / "schema" / "feature_columns.json"
-VERIFY_SCRIPT = REPO_ROOT / "pipelines" / "verify_training_artifacts.py"
-MODEL_NAMES = ("histgb", "random_forest")
+RAW_SCHEMA = REPO_ROOT / "results/top_two/histgb-10-rf-09-handoff/schema/feature_columns.json"
 LOG = logging.getLogger(__name__)
 
 
@@ -30,26 +27,32 @@ def csv_header(value: str) -> tuple[Path, list[str]]:
         return path.resolve(), next(csv.reader(stream), [])
 
 
-@dag(
-    dag_id="bosch_model_training",
-    description="Retrain Bosch models, verify the artifacts, and register a HistGB candidate in MLflow.",
-    schedule=None,
-    catchup=False,
-    max_active_runs=1,
-    tags=["bosch", "training"],
-    params={
-        "numeric_csv": Param(type="string", minLength=1, description="Absolute path to train_numeric.csv."),
-        "date_csv": Param(type="string", minLength=1, description="Absolute path to train_date.csv."),
-        "model": Param("histgb", enum=[*MODEL_NAMES, "both"], description="Model configuration to retrain."),
-    },
-)
-def bosch_model_training():
+def make_training_dag(checkpoint: str):
+    dag_id, registry_model, feature_count = TRAINING_TARGETS[checkpoint]
+
+    @dag(
+        dag_id=dag_id,
+        description=f"Train, verify and register a Bosch candidate for {checkpoint}.",
+        schedule=None,
+        catchup=False,
+        max_active_runs=1,
+        tags=["bosch", "training", checkpoint],
+        params={
+            "numeric_csv": Param(type="string", minLength=1, description="Absolute path to train_numeric.csv."),
+            "date_csv": Param(type="string", minLength=1, description="Absolute path to train_date.csv."),
+            "model": Param("histgb", enum=[*MODEL_NAMES, "both"], description="Model configuration to retrain."),
+        },
+    )
+    def train_checkpoint():
+        inputs = check_inputs()
+        register_mlflow_candidate(verify_artifacts(inputs, retrain(inputs)))
+
     @task(retries=0, multiple_outputs=False)
     def check_inputs() -> dict:
         params = get_current_context()["params"]
         numeric_path, numeric_columns = csv_header(params["numeric_csv"])
         date_path, date_columns = csv_header(params["date_csv"])
-        features = json.loads(FEATURE_SCHEMA.read_text(encoding="utf-8"))["columns"]
+        features = json.loads(RAW_SCHEMA.read_text(encoding="utf-8"))["columns"]
         if numeric_path == date_path or numeric_columns != ["Id", *features, "Response"]:
             raise ValueError("The numeric CSV must match the saved feature order and be separate from the date CSV.")
         if len(date_columns) < 2 or date_columns[0] != "Id":
@@ -60,12 +63,11 @@ def bosch_model_training():
         if not training_python.is_absolute() or not training_python.is_file() or not os.access(training_python, os.X_OK):
             raise ValueError(f"Training Python is not executable: {training_python}")
 
-        LOG.info("Checked two CSV headers and the training interpreter (%d features)", len(features))
+        LOG.info("Checked raw CSV headers for %s training (%d model features)", checkpoint, feature_count)
         return {
             "numeric_csv": str(numeric_path),
             "date_csv": str(date_path),
             "model": params["model"],
-            "feature_count": len(features),
             "training_python": str(training_python),
         }
 
@@ -74,22 +76,23 @@ def bosch_model_training():
         ti = get_current_context()["ti"]
         airflow_home = Path(os.environ.get("AIRFLOW_HOME", Path.home() / "airflow")).expanduser().resolve()
         run_key = hashlib.sha256(ti.run_id.encode("utf-8")).hexdigest()[:20]
-        run_dir = airflow_home / "bosch-training" / run_key
+        run_dir = airflow_home / "bosch-training" / checkpoint / run_key
         run_dir.mkdir(parents=True, exist_ok=True)
         attempt_dir = Path(mkdtemp(prefix=f"try-{ti.try_number:02d}-", dir=run_dir))
         artifacts_dir = attempt_dir / "artifacts"
         log_path = attempt_dir / "training.log"
         command = [
-            inputs["training_python"], str(TRAIN_SCRIPT),
+            inputs["training_python"], "-m", "pipelines.checkpoint_training",
             "--numeric", inputs["numeric_csv"],
             "--dates", inputs["date_csv"],
+            "--checkpoint", checkpoint,
             "--model", inputs["model"],
             "--output-dir", str(artifacts_dir),
         ]
 
         LOG.info("Training %s, attempt %d, output %s", ti.run_id, ti.try_number, artifacts_dir)
         with log_path.open("x", encoding="utf-8") as log:
-            result = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=False)
+            result = subprocess.run(command, cwd=REPO_ROOT, stdout=log, stderr=subprocess.STDOUT, check=False)
         if result.returncode != 0:
             raise RuntimeError(f"Retraining exited with status {result.returncode}. See {log_path}")
 
@@ -100,21 +103,24 @@ def bosch_model_training():
         models = MODEL_NAMES if inputs["model"] == "both" else (inputs["model"],)
         output_dir = Path(trained["output_dir"])
         command = [
-            inputs["training_python"], str(VERIFY_SCRIPT), str(output_dir), str(inputs["feature_count"]), *models,
+            inputs["training_python"], "-m", "pipelines.verify_training_artifacts",
+            str(output_dir), str(feature_count), *models, "--checkpoint", checkpoint,
         ]
-        result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", check=False)
+        result = subprocess.run(command, cwd=REPO_ROOT, capture_output=True, text=True, encoding="utf-8", check=False)
         if result.returncode != 0:
             raise RuntimeError(f"Artifact verification failed in {output_dir}:\n{result.stderr.strip()}")
 
         context = get_current_context()
         manifest = {
+            "checkpoint": checkpoint,
+            "dag_id": dag_id,
             "run_id": context["ti"].run_id,
             "training_try_number": trained["try_number"],
             "training_log": trained["training_log"],
             "numeric_csv": inputs["numeric_csv"],
             "date_csv": inputs["date_csv"],
             "models": list(models),
-            "feature_count": inputs["feature_count"],
+            "feature_count": feature_count,
             **json.loads(result.stdout),
         }
         data_batch = (context["dag_run"].conf or {}).get("data_batch")
@@ -136,7 +142,7 @@ def bosch_model_training():
             raise AirflowSkipException("The candidate registrar supports HistGB. This run trained random_forest only.")
 
         run_id = get_current_context()["ti"].run_id
-        if manifest["run_id"] != run_id:
+        if manifest["run_id"] != run_id or manifest["dag_id"] != dag_id or manifest["checkpoint"] != checkpoint:
             raise AirflowFailException("The verified manifest belongs to a different Airflow run.")
 
         default_python = Path.home() / ".venvs" / "bosch-mlflow" / "bin" / "python"
@@ -154,13 +160,13 @@ def bosch_model_training():
             raise RuntimeError(f"MLflow candidate registration failed for {run_id}:\n{result.stderr.strip()}")
 
         registration = json.loads(result.stdout)
-        if registration["airflow_run_id"] != run_id:
-            raise AirflowFailException("MLflow returned a candidate linked to a different Airflow run.")
+        if registration["airflow_run_id"] != run_id or registration["registered_model"] != registry_model:
+            raise AirflowFailException("MLflow returned a candidate linked to a different Airflow run or checkpoint.")
         LOG.info("MLflow candidate registration %s", json.dumps(registration, sort_keys=True))
         return registration
 
-    inputs = check_inputs()
-    register_mlflow_candidate(verify_artifacts(inputs, retrain(inputs)))
+    return train_checkpoint()
 
 
-training_dag = bosch_model_training()
+l3_entry_training_dag = make_training_dag("l3_entry")
+l3_mid_training_dag = make_training_dag("l3_mid")
