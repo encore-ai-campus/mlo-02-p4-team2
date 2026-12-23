@@ -116,6 +116,10 @@ Airflow Connection `bosch_serving_api`를 `Generic` 유형으로 만듭니다. `
 
 ## MLflow Champion과 Challenger 평가
 
+운영 모델은 `checkpoint=l3_entry` 또는 `l3_mid`와 평가할 `candidate_version`을 지정합니다. 해당 지점의 현행 Champion과 후보를 같은 부품에서 채점합니다. 각 버전의 `recheck_threshold` 태그를 사용하며, 판정 시각 이후 측정값을 마스킹한 시간순 Test 구간을 평가합니다. 이 구간은 학습에 사용하지 않은 데이터로 준비합니다.
+
+두 옵션을 비워 실행하면 아래 기존 전체 공정 실험 절차를 사용합니다.
+
 `bosch_model_evaluation`은 전체 공정 968열 실험의 `bosch-f1-tuning`에 설정된 두 별칭을 읽고, 평가가 끝날 때까지 같은 모델 버전을 사용합니다. 공용 서버를 가리키도록 Airflow를 시작하는 셸에 `MLFLOW_TRACKING_URI`를 설정하고, 앞의 MLflow 환경 준비 절차에 따른 Python을 사용합니다.
 
 1. DAG의 일시정지를 해제한 뒤 수동 실행합니다. `numeric_csv`와 `date_csv`에는 정답 `Response`가 포함된 원본 `train_numeric.csv`와 `train_date.csv`의 절대 경로를 넣습니다.
@@ -125,3 +129,11 @@ Airflow Connection `bosch_serving_api`를 `Generic` 유형으로 만듭니다. `
 판정은 마지막 태스크의 XCom과 `$AIRFLOW_HOME/bosch-model-evaluation/<run_key>/promotion-evaluation.json`에서 확인합니다. 보고서에는 모델 버전과 Run ID, 평가 데이터 해시, 혼동행렬, 지표 차이, 조건별 통과 여부가 담깁니다. `eligible=false`는 평가를 정상 완료했지만 승격 조건을 충족하지 못했다는 뜻입니다. 이 DAG는 승격 검토용 판단을 기록하며, 팀의 운영 승인 절차에서 `champion` 별칭을 변경합니다.
 
 이 Test 구간은 팀이 기존 실험 비교에 사용한 고정 구간입니다. 이후 모델로 같은 점수를 반복 비교할 수 있으며, 운영 승격을 확정할 때는 별도로 정답이 확보된 기간에서 성능을 확인합니다.
+
+## 지점별 Champion 전환
+
+지점별 평가가 `eligible=true`이고 팀 승인을 받으면 `bosch_model_promotion`을 수동 실행합니다. `evaluation_run_id`에 평가 DAG의 Run ID를 넣고 `approve=true`를 지정합니다.
+
+- 평가와 전환 태스크가 동일한 `AIRFLOW_HOME`의 평가 파일에 접근할 수 있어야 합니다. `bosch_serving_api` Connection은 현재 단일 FastAPI 인스턴스를 가리켜야 합니다. FastAPI의 `RELOAD_TOKEN`과 일치하는 값을 Airflow의 `BOSCH_SERVING_RELOAD_TOKEN`에 Secret으로 주입합니다.
+- 전환 태스크는 `champion`을 승인된 버전으로 옮기고 `POST /reload`를 호출한 뒤 `GET /model`에서 해당 지점의 버전과 MLflow Run ID를 확인합니다. 재로딩이나 검증이 실패하면 이전 Champion 별칭을 복원하고 서빙 버전을 재확인합니다.
+- 이 절차는 기존 Champion에서 후보로 교체하는 경우를 지원합니다. 후보가 기준을 충족하지 못했거나 평가 이후 Champion이 다른 버전으로 바뀌면 전환을 중단합니다. 성공 기록은 XCom과 `$AIRFLOW_HOME/bosch-model-promotion/<run_key>/promotion.json`에 남습니다.

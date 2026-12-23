@@ -4,33 +4,15 @@ import hashlib
 import json
 import logging
 import os
-import subprocess
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from airflow.sdk import Param, dag, get_current_context, task
+from bosch_mlflow_runtime import run_mlflow
+from bosch_training_targets import TRAINING_TARGETS
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
 LOG = logging.getLogger(__name__)
-
-
-def run_evaluator(command: str, *args: str) -> dict:
-    default_python = Path.home() / ".venvs" / "bosch-mlflow" / "bin" / "python"
-    python = Path(os.environ.get("BOSCH_MLFLOW_PYTHON", default_python)).expanduser()
-    if not python.is_absolute() or not python.is_file() or not os.access(python, os.X_OK):
-        raise ValueError(f"Set BOSCH_MLFLOW_PYTHON to an executable Python path: {python}")
-    if not os.getenv("MLFLOW_TRACKING_URI", "").startswith(("http://", "https://")):
-        raise ValueError("Set MLFLOW_TRACKING_URI to the shared HTTP(S) MLflow server.")
-    env = os.environ.copy()
-    env.setdefault("OMP_NUM_THREADS", "2")
-    env["MLFLOW_ENABLE_ARTIFACTS_PROGRESS_BAR"] = "false"
-    result = subprocess.run(
-        [str(python), "-m", "tools.mlflow.evaluate_registry_pair", command, *args],
-        cwd=REPO_ROOT, env=env, capture_output=True, text=True, encoding="utf-8", check=False,
-    )
-    if result.returncode != 0:
-        raise RuntimeError(f"MLflow evaluation step {command!r} failed:\n{result.stderr[-5000:]}")
-    return json.loads(result.stdout)
+FULL_PROCESS_EVALUATOR = "tools.mlflow.evaluate_registry_pair"
 
 
 def promotion_result(metrics: dict, policy: dict) -> dict:
@@ -46,7 +28,7 @@ def promotion_result(metrics: dict, policy: dict) -> dict:
 
 @dag(
     dag_id="bosch_model_evaluation",
-    description="Compare the shared MLflow Champion and Challenger on the locked Bosch Test split.",
+    description="Compare a Bosch candidate and Champion on the same Test data.",
     schedule=None,
     catchup=False,
     max_active_runs=1,
@@ -54,6 +36,10 @@ def promotion_result(metrics: dict, policy: dict) -> dict:
     params={
         "numeric_csv": Param(type="string", minLength=1, description="Absolute path to the original train_numeric.csv."),
         "date_csv": Param(type="string", minLength=1, description="Absolute path to the original train_date.csv."),
+        "checkpoint": Param(None, type=["null", "string"], enum=[None, *TRAINING_TARGETS],
+                            description="Operational checkpoint; omit for the historical full-process evaluation."),
+        "candidate_version": Param(None, type=["null", "integer"], minimum=1,
+                                   description="Exact candidate Registry version at the selected checkpoint."),
         "min_f1_gain": Param(0.0, type="number", minimum=0, maximum=1,
                              description="Minimum absolute F1 gain. A tie never qualifies."),
         "max_recall_drop": Param(0.0, type="number", minimum=0, maximum=1,
@@ -74,14 +60,25 @@ def bosch_model_evaluation():
             inputs[name] = str(path.resolve())
         if inputs["numeric_csv"] == inputs["date_csv"]:
             raise ValueError("Use separate numeric and date CSVs.")
-        models = run_evaluator("resolve")
+        checkpoint, candidate = params["checkpoint"], params["candidate_version"]
+        if (checkpoint is None) != (candidate is None):
+            raise ValueError("Supply both checkpoint and candidate_version for operational evaluation.")
+        if checkpoint is not None:
+            return {**inputs, "checkpoint": checkpoint, "candidate_version": candidate}
+        models = run_mlflow("resolve", module=FULL_PROCESS_EVALUATOR)
         LOG.info("Resolved Registry versions for this evaluation: %s", models)
         return {**inputs, "models": models}
 
     @task(retries=0, multiple_outputs=False)
     def evaluate_same_test(resolved: dict) -> dict:
-        result = run_evaluator("evaluate", "--numeric", resolved["numeric_csv"], "--dates", resolved["date_csv"],
-                               "--pair-json", json.dumps(resolved["models"]))
+        if "checkpoint" in resolved:
+            return run_mlflow(
+                "--checkpoint", resolved["checkpoint"], "--version", str(resolved["candidate_version"]),
+                "--numeric", resolved["numeric_csv"], "--dates", resolved["date_csv"],
+                module="tools.mlflow.evaluate_checkpoint",
+            )
+        result = run_mlflow("evaluate", "--numeric", resolved["numeric_csv"], "--dates", resolved["date_csv"],
+                            "--pair-json", json.dumps(resolved["models"]), module=FULL_PROCESS_EVALUATOR)
         LOG.info("Evaluated %s parts: %s", result["data"]["parts"], result["metrics"])
         return result
 
