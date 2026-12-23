@@ -102,7 +102,19 @@ def bosch_model_evaluation():
         LOG.info("Promotion eligibility=%s criteria=%s report=%s", report["eligible"], report["criteria"], path)
         return {**report, "report_path": str(path)}
 
-    check_promotion_criteria(evaluate_same_test(resolve_model_pair()))
+    @task(retries=0, multiple_outputs=False)
+    def update_challenger_alias(report: dict) -> dict:
+        if report.get("checkpoint") is None:
+            return {"status": "full_process_evaluation", "changed": False}
+        if report["eligible"] is not True:
+            return {"status": "criteria_not_met", "changed": False}
+        result = run_mlflow(
+            "--report", report["report_path"], module="tools.mlflow.assign_checkpoint_challenger",
+        )
+        LOG.info("Challenger alias result %s", result)
+        return result
+
+    update_challenger_alias(check_promotion_criteria(evaluate_same_test(resolve_model_pair())))
 
 
 model_evaluation_dag = bosch_model_evaluation()

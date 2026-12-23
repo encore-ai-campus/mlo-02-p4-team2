@@ -28,7 +28,7 @@ Bosch 생산라인 데이터로 제품의 불량(`Response=1`)을 미리 가려�
 
 - **실험 → MLflow**: 실험 결과 모델 파일(joblib)을 [tools/mlflow](tools/mlflow/)로 등록합니다. 판정 임계값은 태그 `recheck_threshold`로 함께 저장합니다.
 - **MLflow → 예측 API**: 예측 API는 `models:/<이름>@champion`을 불러옵니다. 판정 지점 `prior_line_end`·`l3_entry`는 `bosch-l3-risk`, `l3_mid`는 `bosch-l3-mid-risk`를 씁니다. `champion` 별칭을 바꾸고 `POST /reload`를 부르면 새 버전으로 바뀝니다([릴리스 검증](#l3-모델-릴리스-검증-리허설)).
-- **Airflow**: CSV 배치 검증 후 두 L3 지점의 모델을 따로 학습하고, HistGB·랜덤포레스트 후보를 각 Registry에 등록합니다. `bosch_model_evaluation`은 선택한 지점의 후보를 기존 Champion과 비교하고, `bosch_model_promotion`은 승인된 결과를 사용해 Registry 별칭과 FastAPI 서빙 버전을 전환합니다. [Airflow 실행 안내](pipelines/)
+- **Airflow**: CSV 배치 검증 후 두 L3 지점의 모델을 따로 학습하고, HistGB·랜덤포레스트 후보를 각 Registry에 등록합니다. `bosch_model_evaluation`은 선택한 지점의 후보를 기존 Champion과 비교해 통과한 후보에 `challenger` 별칭을 붙입니다. `bosch_model_promotion`은 팀 승인 후 `champion`과 FastAPI 서빙 버전을 전환합니다. [Airflow 실행 안내](pipelines/)
 - **모니터링**: Prometheus가 예측 API의 `/metrics`와 Evidently 점검 결과, Airflow·MLflow 지표를 모아 Grafana 대시보드 하나에 보여 줍니다([deploy/k8s/app-monitoring](deploy/k8s/app-monitoring/)).
 
 ## 공통 평가 기준

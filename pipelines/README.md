@@ -60,6 +60,8 @@ Airflow UI에서 원하는 지점의 학습 DAG를 활성화하고 **Trigger Dag
 2. `trigger_training`은 검증된 CSV 사본을 선택한 지점의 학습 DAG에 전달하고 `batch__<batch_id>` Run을 생성합니다. 배치 ID는 두 CSV의 내용으로 계산합니다. 같은 지점에 같은 배치를 다시 제출하면 `trigger_training`이 `skipped`로 끝납니다. 대상 DAG가 일시정지 상태라면 호출 태스크가 실패하고 상위 Run에 로그가 남습니다. 전체 공정 재학습 DAG를 대신해 위 두 지점 DAG를 사용하며, 이전 배치 Run을 이관하려면 지점을 명시해 다시 제출합니다.
 3. 학습 Run의 `manifest.json`에서 `data_batch`를 확인하면 어떤 배치와 `batch_manifest.json`을 사용했는지 추적할 수 있습니다. 입력 오류는 준비 DAG의 로그에 남습니다.
 
+이미 같은 원본 CSV로 L3 중간 학습을 실행한 뒤 RF 후보를 추가로 만들려면, `bosch_l3_mid_training`을 직접 수동 실행합니다. 같은 CSV 경로와 `model=random_forest`를 지정하면 별도 학습 Run으로 등록됩니다. 이 경로에서도 L3 중간 시각 이후 측정값을 마스킹합니다.
+
 ### 재학습 호출 실패 알림
 
 `trigger_training`이 최종 실패하면 지정된 알림 수신 주소에 `{"text": "알림 내용"}` 형식의 JSON을 HTTP POST로 전송합니다. 메시지에는 대상 DAG, Airflow Run ID, 배치 ID, 실패 사유가 포함됩니다. 대상 DAG가 일시정지 상태였다면 `DagIsPaused`를 표시합니다. 성공하거나 중복 배치로 건너뛴 실행은 발송 대상에서 제외됩니다.
@@ -126,7 +128,9 @@ Airflow Connection `bosch_serving_api`를 `Generic` 유형으로 만듭니다. `
 2. `resolve_model_pair`는 두 별칭의 버전과 MLflow Run ID를 고정합니다. `evaluate_same_test`는 마지막 유효 공정 시각과 부품 `Id`로 정렬한 60:20:20 분할에서 원래 [잠근 Test 구간](../results/top_two/histgb-10-rf-09-handoff/training/original_split.json)의 ID 해시를 확인합니다. 두 모델이 동일한 행을 예측하고, 각 모델에 저장된 전처리와 등록 시 기록한 판정 기준 `0.5`를 사용합니다.
 3. `check_promotion_criteria`는 Challenger의 F1 개선, Recall 하락 허용 범위, 추가 오탐 허용 건수를 각각 확인합니다. 기본값은 F1 개선 필수, Recall 하락 0, 오탐 증가 0입니다. 팀 기준을 적용하려면 실행 매개변수 `min_f1_gain`, `max_recall_drop`, `max_extra_false_positives`를 지정합니다. F1과 Recall 차이는 0~1 척도의 절대 차이입니다.
 
-판정은 마지막 태스크의 XCom과 `$AIRFLOW_HOME/bosch-model-evaluation/<run_key>/promotion-evaluation.json`에서 확인합니다. 보고서에는 모델 버전과 Run ID, 평가 데이터 해시, 혼동행렬, 지표 차이, 조건별 통과 여부가 담깁니다. `eligible=false`는 평가를 정상 완료했지만 승격 조건을 충족하지 못했다는 뜻입니다. 이 DAG는 승격 검토용 판단을 기록하며, 팀의 운영 승인 절차에서 `champion` 별칭을 변경합니다.
+판정은 `check_promotion_criteria`의 XCom과 `$AIRFLOW_HOME/bosch-model-evaluation/<run_key>/promotion-evaluation.json`에서 확인합니다. 보고서에는 모델 버전과 Run ID, 평가 데이터 해시, 혼동행렬, 지표 차이, 조건별 통과 여부가 담깁니다.
+
+L3 평가는 `eligible=true`일 때 `update_challenger_alias`에서 평가한 버전에 `challenger`를 지정합니다. 기준 미달이면 기존 별칭을 유지합니다. 평가 중 Champion 또는 Challenger가 다른 버전으로 변경됐다면 평가를 다시 실행합니다. 별칭 변경 결과는 이 태스크의 로그와 XCom에 남습니다. `champion` 전환은 아래 승인 절차에서 진행합니다.
 
 이 Test 구간은 팀이 기존 실험 비교에 사용한 고정 구간입니다. 이후 모델로 같은 점수를 반복 비교할 수 있으며, 운영 승격을 확정할 때는 별도로 정답이 확보된 기간에서 성능을 확인합니다.
 

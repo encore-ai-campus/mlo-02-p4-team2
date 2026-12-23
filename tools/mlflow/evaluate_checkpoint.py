@@ -36,6 +36,7 @@ def model_identity(model, checkpoint: str) -> dict:
 def evaluate_checkpoint(checkpoint: str, candidate_number: str, numeric: Path, dates: Path) -> dict:
     client = MlflowClient()
     model_name = TRAINING_TARGETS[checkpoint][1]
+    challenger_before = client.get_registered_model(model_name).aliases.get("challenger")
     champion = client.get_model_version_by_alias(model_name, "champion")
     challenger = client.get_model_version(model_name, candidate_number)
     if str(champion.version) == str(challenger.version):
@@ -66,7 +67,7 @@ def evaluate_checkpoint(checkpoint: str, candidate_number: str, numeric: Path, d
             feature_hash.update(np.ascontiguousarray(values[start:start + 8192], dtype="<f4"))
         del values, matrix
     return {
-        "checkpoint": checkpoint, "models": pair, "metrics": metrics,
+        "checkpoint": checkpoint, "models": pair, "metrics": metrics, "challenger_before": challenger_before,
         "data": {
             "split": "chronological_checkpoint_test", "parts": test["count"], "positive_parts": test["positive"],
             "feature_count": len(columns), "chronological_ids_sha256": test["ids_sha256"],
