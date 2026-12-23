@@ -11,7 +11,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile, mkdtemp
 
 from airflow.sdk import Param, dag, get_current_context, task
-from airflow.sdk.exceptions import AirflowFailException, AirflowSkipException
+from airflow.sdk.exceptions import AirflowFailException
 from bosch_training_targets import MODEL_NAMES, TRAINING_TARGETS
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -138,8 +138,6 @@ def make_training_dag(checkpoint: str):
     @task(retries=1, retry_delay=timedelta(seconds=30), multiple_outputs=False)
     def register_mlflow_candidate(manifest_path: str) -> dict:
         manifest = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
-        if "histgb" not in manifest["models"]:
-            raise AirflowSkipException("The candidate registrar supports HistGB. This run trained random_forest only.")
 
         run_id = get_current_context()["ti"].run_id
         if manifest["run_id"] != run_id or manifest["dag_id"] != dag_id or manifest["checkpoint"] != checkpoint:
@@ -155,15 +153,24 @@ def make_training_dag(checkpoint: str):
             str(mlflow_python), "-m", "tools.mlflow.register_candidate",
             "--manifest", manifest_path, "--tracking-uri", tracking_uri,
         ]
-        result = subprocess.run(command, cwd=REPO_ROOT, capture_output=True, text=True, encoding="utf-8", check=False)
-        if result.returncode != 0:
-            raise RuntimeError(f"MLflow candidate registration failed for {run_id}:\n{result.stderr.strip()}")
+        registrations = {}
+        for algorithm in manifest["models"]:
+            result = subprocess.run(
+                [*command, "--model", algorithm], cwd=REPO_ROOT,
+                capture_output=True, text=True, encoding="utf-8", check=False,
+            )
+            if result.returncode != 0:
+                raise RuntimeError(f"MLflow candidate registration failed for {run_id}/{algorithm}:\n{result.stderr.strip()}")
+            registration = json.loads(result.stdout)
+            if (registration["airflow_run_id"], registration["registered_model"], registration["algorithm"]) != (
+                run_id, registry_model, algorithm
+            ):
+                raise AirflowFailException("MLflow returned a candidate linked to a different run, checkpoint or algorithm.")
+            LOG.info("MLflow candidate registration %s", json.dumps(registration, sort_keys=True))
+            registrations[algorithm] = registration
 
-        registration = json.loads(result.stdout)
-        if registration["airflow_run_id"] != run_id or registration["registered_model"] != registry_model:
-            raise AirflowFailException("MLflow returned a candidate linked to a different Airflow run or checkpoint.")
-        LOG.info("MLflow candidate registration %s", json.dumps(registration, sort_keys=True))
-        return registration
+        # 기존 XCom의 등록 정보는 유지하고 알고리즘별 결과를 함께 반환한다.
+        return {**registrations[manifest["models"][0]], "registrations": registrations}
 
     return train_checkpoint()
 

@@ -1,4 +1,4 @@
-"""Airflow에서 검증을 마친 HistGB를 MLflow 후보 모델로 등록한다.
+"""Airflow에서 검증을 마친 모델을 MLflow 후보로 등록한다.
 
 Airflow의 manifest.json에서 학습 실행과 산출물을 확인한 뒤, MLflow Tracking에
 평가 지표와 산출물을 저장하고 Registry에 같은 Tracking Run을 가리키는 버전을 만든다.
@@ -18,7 +18,7 @@ import numpy as np
 from mlflow import MlflowClient
 from mlflow.models import infer_signature
 
-from pipelines.dags.bosch_training_targets import TRAINING_TARGETS
+from pipelines.dags.bosch_training_targets import MODEL_NAMES, TRAINING_TARGETS
 from pipelines.verify_training_artifacts import verify_output
 
 HANDOFF = Path(__file__).resolve().parents[2] / "results" / "top_two" / "histgb-10-rf-09-handoff"
@@ -26,10 +26,12 @@ FEATURE_SCHEMA = HANDOFF / "schema" / "feature_columns.json"
 EXPERIMENT_NAME = "bosch-airflow-training"
 # 전체 공정의 수치 특성을 쓰는 실험 모델이므로 L3 진입 서빙 모델과 이름을 구분한다.
 MODEL_NAME = "bosch-histgb-full-numeric"
-HISTGB_FILE = "histgb_retrained.joblib"
 MANIFEST_ARTIFACT = "airflow/manifest.json"
-# skops로 이 HistGB를 다시 열 때 필요한 내부 트리 타입을 명시한다.
-TRUSTED_HISTGB_TYPES = ["sklearn.ensemble._hist_gradient_boosting.predictor.TreePredictor"]
+# 모델별로 서빙에서 필요한 skops 타입만 허용한다.
+TRUSTED_MODEL_TYPES = {
+    "histgb": ["sklearn.ensemble._hist_gradient_boosting.predictor.TreePredictor"],
+    "random_forest": ["sklearn.tree._tree.Tree"],
+}
 
 
 def file_sha256(path: Path) -> str:
@@ -37,19 +39,21 @@ def file_sha256(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def register_candidate(manifest_path: Path, tracking_uri: str) -> dict:
+def register_candidate(manifest_path: Path, tracking_uri: str, algorithm: str = "histgb") -> dict:
     """완료 기록을 검증하고 새 후보 또는 일치하는 기존 버전의 정보를 반환한다."""
     manifest_path = manifest_path.resolve()
     if manifest_path.name != "manifest.json":
         raise ValueError("Use the manifest.json created by verify_artifacts.")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     models = manifest["models"]
-    if "histgb" not in models or not set(models) <= {"histgb", "random_forest"}:
-        raise ValueError("The manifest must cover a verified HistGB model.")
+    if algorithm not in models or not set(models) <= set(MODEL_NAMES):
+        raise ValueError(f"The manifest must cover the requested verified model: {algorithm}.")
 
     output_dir = manifest_path.parent
     checkpoint = manifest.get("checkpoint")
     if checkpoint is None:
+        if algorithm != "histgb":
+            raise ValueError("Legacy full-process manifests support HistGB registration only.")
         dag_id, model_name, schema = "bosch_model_training", MODEL_NAME, FEATURE_SCHEMA
         input_contract = "bosch_full_numeric"
     else:
@@ -69,10 +73,11 @@ def register_candidate(manifest_path: Path, tracking_uri: str) -> dict:
     if set(verified["files"]) != set(manifest["files"]) or verified["split_counts"] != manifest["split_counts"]:
         raise ValueError("The files or split counts differ from the verified manifest.")
 
-    model_path = output_dir / HISTGB_FILE
+    model_path = output_dir / f"{algorithm}_retrained.joblib"
     # 같은 태그를 Tracking Run과 Registry 버전에 저장해 어느 쪽에서든 학습 실행을 찾을 수 있다.
     tags = {
         "lifecycle": "candidate",
+        "algorithm": algorithm,
         "input_contract": input_contract,
         "airflow_dag_id": dag_id,
         "airflow_run_id": manifest["run_id"],
@@ -85,7 +90,7 @@ def register_candidate(manifest_path: Path, tracking_uri: str) -> dict:
         thresholds = verified["recheck_thresholds"]
         if thresholds != manifest.get("recheck_thresholds"):
             raise ValueError("The recheck thresholds differ from the verified manifest.")
-        tags.update(checkpoint=checkpoint, recheck_threshold=str(thresholds["histgb"]))
+        tags.update(checkpoint=checkpoint, recheck_threshold=str(thresholds[algorithm]))
 
     mlflow.set_tracking_uri(tracking_uri)
     mlflow.set_registry_uri(tracking_uri)
@@ -93,11 +98,13 @@ def register_candidate(manifest_path: Path, tracking_uri: str) -> dict:
     # 완료 기록과 원본 모델의 해시가 모두 같을 때 기존 버전을 재사용한다.
     versions = client.search_model_versions(f"name = '{model_name}'")
     for candidate in versions:
-        if all(candidate.tags.get(key) == tags[key] for key in ("airflow_manifest_sha256", "source_model_sha256")):
+        if candidate.tags.get("algorithm", "histgb") == algorithm and all(
+            candidate.tags.get(key) == tags[key] for key in ("airflow_manifest_sha256", "source_model_sha256")
+        ):
             return registration_details(candidate, reused=True)
 
     metrics_path = output_dir / "metrics.json"
-    metrics = json.loads(metrics_path.read_text(encoding="utf-8"))["histgb"]
+    metrics = json.loads(metrics_path.read_text(encoding="utf-8"))[algorithm]
     config = json.loads((HANDOFF / "training" / "selected_configs.json").read_text(encoding="utf-8"))
     params = {
         "feature_count": feature_count,
@@ -129,9 +136,9 @@ def register_candidate(manifest_path: Path, tracking_uri: str) -> dict:
             mlflow.log_artifact(str(artifact), artifact_path="airflow")
         logged = mlflow.sklearn.log_model(
             sk_model=model,
-            name="histgb",
+            name=algorithm,
             serialization_format="skops",
-            skops_trusted_types=TRUSTED_HISTGB_TYPES,
+            skops_trusted_types=TRUSTED_MODEL_TYPES[algorithm],
             signature=signature,
             input_example=example,
             pyfunc_predict_fn="predict_proba",
@@ -149,6 +156,7 @@ def registration_details(candidate, *, reused: bool) -> dict:
         raise RuntimeError(f"Candidate version {candidate.version} has registry status {candidate.status}.")
     return {
         "registered_model": candidate.name,
+        "algorithm": candidate.tags.get("algorithm", "histgb"),
         "version": candidate.version,
         "status": candidate.status,
         "mlflow_run_id": candidate.run_id,
@@ -162,8 +170,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, required=True, help="Verified Airflow manifest.json.")
     parser.add_argument("--tracking-uri", required=True, help="MLflow Tracking and Registry server URI.")
+    parser.add_argument("--model", choices=MODEL_NAMES, default="histgb", help="Verified algorithm to register.")
     args = parser.parse_args()
     # Airflow가 결과 JSON 하나를 읽도록 MLflow의 진행 메시지는 stderr로 보낸다.
     with redirect_stdout(sys.stderr):
-        registration = register_candidate(args.manifest, args.tracking_uri)
+        registration = register_candidate(args.manifest, args.tracking_uri, args.model)
     print(json.dumps(registration))

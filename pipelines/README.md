@@ -7,7 +7,7 @@ Airflow의 운영 재학습 DAG는 지점별로 수동 실행합니다. CSV 입�
 | `l3_entry` · L3 진입 직전 | `bosch_l3_entry_training` | L3 첫 관측 전 L0~L2 측정값 723열 | `bosch-l3-risk` |
 | `l3_mid` · L3 중간 | `bosch_l3_mid_training` | 968열 중 L3 중간 도달 전에 측정이 끝난 값 | `bosch-l3-mid-risk` |
 
-두 DAG 모두 표에 적힌 입력 스키마를 확인한 뒤 [등록 스크립트](../tools/mlflow/register_candidate.py)로 해당 Registry에 HistGB 후보를 등록합니다. 등록 시 `checkpoint`와 `recheck_threshold` 태그를 남깁니다. 서빙 버전 교체는 팀 승인 절차에서 진행합니다. Airflow DAG 폴더는 이 저장소의 `pipelines/dags`를 가리켜야 합니다.
+두 DAG 모두 표에 적힌 입력 스키마를 확인한 뒤 [등록 스크립트](../tools/mlflow/register_candidate.py)로 학습한 모델을 해당 Registry에 후보로 등록합니다. HistGB와 랜덤포레스트는 각각 별도 모델 버전과 MLflow Run으로 기록합니다. 등록 시 `algorithm`, `checkpoint`, 모델별 `recheck_threshold` 태그를 남깁니다. 서빙 버전 교체는 팀 승인 절차에서 진행합니다. Airflow DAG 폴더는 이 저장소의 `pipelines/dags`를 가리켜야 합니다.
 
 ## 학습 환경 준비
 
@@ -23,7 +23,7 @@ python3 -m venv ~/.venvs/bosch-training
 
 ## MLflow 환경 준비
 
-HistGB 후보를 등록할 때 사용하는 별도 Python 3.12 가상환경을 저장소 루트에서 준비합니다.
+학습한 모델을 후보로 등록할 때 사용하는 별도 Python 3.12 가상환경을 저장소 루트에서 준비합니다.
 
 ```bash
 python3 -m venv ~/.venvs/bosch-mlflow
@@ -49,8 +49,8 @@ Airflow UI에서 원하는 지점의 학습 DAG를 활성화하고 **Trigger Dag
 - `model`은 `histgb`(기본값), `random_forest`, `both` 중에서 선택합니다.
 - 실행 결과 경로는 `retrain` 태스크 로그에서 볼 수 있습니다. `$AIRFLOW_HOME/bosch-training/<checkpoint>/`(기본 `~/airflow/bosch-training/<checkpoint>/`) 아래에 실행별 폴더와 `try-01-*`, `try-02-*` 같은 시도별 폴더가 생깁니다. 각 시도의 `training.log`는 해당 시도 폴더에 남습니다.
 - 재학습이 실패하면 Airflow가 30초 뒤 한 번 더 시도합니다. `verify_artifacts` 로그에 기록된 `manifest.json`에는 검증을 끝낸 모델, 산출물 목록, 분할별 건수가 들어 있습니다.
-- HistGB를 학습한 실행은 검증 완료 후 `register_mlflow_candidate`에서 후보를 등록합니다. `random_forest`만 학습한 실행은 등록 태스크를 건너뜁니다.
-- 등록 태스크의 로그와 XCom에서 Airflow Run ID, MLflow Run ID, Registry 버전, 완료 기록 경로를 볼 수 있습니다. 검증한 `manifest.json`과 모델 파일의 해시가 모두 같은 버전이 있으면 등록 태스크를 다시 실행해도 기존 버전과 Tracking Run을 재사용합니다.
+- `register_mlflow_candidate`는 산출물 검증 후 학습한 모델을 등록합니다. `model=both`라면 같은 지점의 Registry에 HistGB와 랜덤포레스트가 순서대로 별도 후보 버전으로 등록됩니다.
+- 등록 태스크 로그와 XCom의 `registrations`에서 모델별 MLflow Run ID와 Registry 버전을 확인할 수 있습니다. 같은 모델의 `manifest.json`과 모델 파일 해시가 모두 일치하는 버전은 재사용합니다. 먼저 등록한 모델이 있어도 등록 태스크를 재실행하면 남은 모델만 새 버전으로 등록합니다.
 
 ## 새 학습 데이터 배치 제출
 
