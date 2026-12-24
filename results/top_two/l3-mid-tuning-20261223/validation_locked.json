@@ -1,0 +1,1157 @@
+{
+  "families": [
+    {
+      "key": "hist",
+      "model": "히스토그램 그래디언트 부스팅",
+      "estimator": "HistGradientBoostingClassifier",
+      "seed": 42,
+      "state": "complete",
+      "attempts": [
+        {
+          "id": 1,
+          "phase": "기준",
+          "params": {
+            "class_weight": {
+              "0": 1,
+              "1": 10
+            },
+            "learning_rate": 0.09,
+            "max_leaf_nodes": 31,
+            "min_samples_leaf": 100,
+            "l2_regularization": 0.3,
+            "max_iter": 180
+          },
+          "setting": "불량 가중치 10, 잎 31개, 잎 최소 100건, 학습률 0.09, L2 0.3, 최대 반복 180",
+          "is_current": false,
+          "artifact": "hist-1.joblib",
+          "fit_seconds": 97.3,
+          "validation": {
+            "rows": 236256,
+            "positive": 721,
+            "at_0_5": {
+              "tp": 18,
+              "fn": 703,
+              "fp": 114,
+              "tn": 235421,
+              "f1": 0.04220398593200469,
+              "recall": 0.024965325936199722,
+              "precision": 0.13636363636363635,
+              "fpr": 0.0004840045003927229,
+              "undefined": {}
+            },
+            "recheck": {
+              "threshold": 0.090836,
+              "flagged": 11813,
+              "tp": 161,
+              "fp": 11652,
+              "rate": 0.05,
+              "recall": 0.2233,
+              "random_expected_tp": 36.1
+            },
+            "average_precision": 0.01967,
+            "roc_auc": 0.5668
+          },
+          "free_gb_before": 14.6,
+          "free_gb_after": 9.3,
+          "peak_process_gb": 10.7,
+          "fitted_iterations": 56,
+          "seconds": 103.4
+        },
+        {
+          "id": 2,
+          "phase": "초기",
+          "params": {
+            "class_weight": {
+              "0": 1,
+              "1": 7
+            },
+            "learning_rate": 0.09,
+            "max_leaf_nodes": 31,
+            "min_samples_leaf": 100,
+            "l2_regularization": 0.3,
+            "max_iter": 180
+          },
+          "setting": "불량 가중치 7, 잎 31개, 잎 최소 100건, 학습률 0.09, L2 0.3, 최대 반복 180",
+          "is_current": false,
+          "artifact": "hist-2.joblib",
+          "fit_seconds": 79.6,
+          "validation": {
+            "rows": 236256,
+            "positive": 721,
+            "at_0_5": {
+              "tp": 17,
+              "fn": 704,
+              "fp": 117,
+              "tn": 235418,
+              "f1": 0.03976608187134503,
+              "recall": 0.023578363384188627,
+              "precision": 0.12686567164179105,
+              "fpr": 0.0004967414609293735,
+              "undefined": {}
+            },
+            "recheck": {
+              "threshold": 0.07156,
+              "flagged": 11813,
+              "tp": 160,
+              "fp": 11653,
+              "rate": 0.05,
+              "recall": 0.2219,
+              "random_expected_tp": 36.1
+            },
+            "average_precision": 0.01966,
+            "roc_auc": 0.5727
+          },
+          "free_gb_before": 9.3,
+          "free_gb_after": 9.2,
+          "peak_process_gb": 11.6,
+          "fitted_iterations": 54,
+          "seconds": 85.5
+        },
+        {
+          "id": 3,
+          "phase": "초기",
+          "params": {
+            "class_weight": {
+              "0": 1,
+              "1": 18
+            },
+            "learning_rate": 0.09,
+            "max_leaf_nodes": 31,
+            "min_samples_leaf": 100,
+            "l2_regularization": 0.3,
+            "max_iter": 180
+          },
+          "setting": "불량 가중치 18, 잎 31개, 잎 최소 100건, 학습률 0.09, L2 0.3, 최대 반복 180",
+          "is_current": false,
+          "artifact": "hist-3.joblib",
+          "fit_seconds": 76.0,
+          "validation": {
+            "rows": 236256,
+            "positive": 721,
+            "at_0_5": {
+              "tp": 56,
+              "fn": 665,
+              "fp": 1204,
+              "tn": 234331,
+              "f1": 0.05653710247349823,
+              "recall": 0.07766990291262135,
+              "precision": 0.044444444444444446,
+              "fpr": 0.005111766828709109,
+              "undefined": {}
+            },
+            "recheck": {
+              "threshold": 0.136553,
+              "flagged": 11813,
+              "tp": 162,
+              "fp": 11651,
+              "rate": 0.05,
+              "recall": 0.2247,
+              "random_expected_tp": 36.1
+            },
+            "average_precision": 0.01793,
+            "roc_auc": 0.5546
+          },
+          "free_gb_before": 14.6,
+          "free_gb_after": 9.3,
+          "peak_process_gb": 10.7,
+          "fitted_iterations": 48,
+          "seconds": 81.8
+        },
+        {
+          "id": 4,
+          "phase": "초기",
+          "params": {
+            "class_weight": {
+              "0": 1,
+              "1": 10
+            },
+            "learning_rate": 0.09,
+            "max_leaf_nodes": 24,
+            "min_samples_leaf": 120,
+            "l2_regularization": 0.3,
+            "max_iter": 180
+          },
+          "setting": "불량 가중치 10, 잎 24개, 잎 최소 120건, 학습률 0.09, L2 0.3, 최대 반복 180",
+          "is_current": false,
+          "artifact": "hist-4.joblib",
+          "fit_seconds": 125.1,
+          "validation": {
+            "rows": 236256,
+            "positive": 721,
+            "at_0_5": {
+              "tp": 17,
+              "fn": 704,
+              "fp": 178,
+              "tn": 235357,
+              "f1": 0.03711790393013101,
+              "recall": 0.023578363384188627,
+              "precision": 0.08717948717948718,
+              "fpr": 0.0007557263251746025,
+              "undefined": {}
+            },
+            "recheck": {
+              "threshold": 0.093573,
+              "flagged": 11813,
+              "tp": 168,
+              "fp": 11645,
+              "rate": 0.05,
+              "recall": 0.233,
+              "random_expected_tp": 36.1
+            },
+            "average_precision": 0.02062,
+            "roc_auc": 0.5751
+          },
+          "free_gb_before": 9.3,
+          "free_gb_after": 9.3,
+          "peak_process_gb": 11.6,
+          "fitted_iterations": 111,
+          "seconds": 131.9
+        },
+        {
+          "id": 5,
+          "phase": "초기",
+          "params": {
+            "class_weight": {
+              "0": 1,
+              "1": 10
+            },
+            "learning_rate": 0.09,
+            "max_leaf_nodes": 38,
+            "min_samples_leaf": 80,
+            "l2_regularization": 0.3,
+            "max_iter": 180
+          },
+          "setting": "불량 가중치 10, 잎 38개, 잎 최소 80건, 학습률 0.09, L2 0.3, 최대 반복 180",
+          "is_current": true,
+          "artifact": "hist-5.joblib",
+          "fit_seconds": 85.6,
+          "validation": {
+            "rows": 236256,
+            "positive": 721,
+            "at_0_5": {
+              "tp": 15,
+              "fn": 706,
+              "fp": 102,
+              "tn": 235433,
+              "f1": 0.03579952267303103,
+              "recall": 0.020804438280166437,
+              "precision": 0.1282051282051282,
+              "fpr": 0.00043305665824612056,
+              "undefined": {}
+            },
+            "recheck": {
+              "threshold": 0.093341,
+              "flagged": 11813,
+              "tp": 159,
+              "fp": 11654,
+              "rate": 0.05,
+              "recall": 0.2205,
+              "random_expected_tp": 36.1
+            },
+            "average_precision": 0.02013,
+            "roc_auc": 0.5603
+          },
+          "free_gb_before": 9.3,
+          "free_gb_after": 9.4,
+          "peak_process_gb": 11.6,
+          "fitted_iterations": 50,
+          "seconds": 91.0
+        },
+        {
+          "id": 6,
+          "phase": "초기",
+          "params": {
+            "class_weight": {
+              "0": 1,
+              "1": 10
+            },
+            "learning_rate": 0.075,
+            "max_leaf_nodes": 31,
+            "min_samples_leaf": 100,
+            "l2_regularization": 0.6,
+            "max_iter": 180
+          },
+          "setting": "불량 가중치 10, 잎 31개, 잎 최소 100건, 학습률 0.075, L2 0.6, 최대 반복 180",
+          "is_current": false,
+          "artifact": "hist-6.joblib",
+          "fit_seconds": 88.9,
+          "validation": {
+            "rows": 236256,
+            "positive": 721,
+            "at_0_5": {
+              "tp": 16,
+              "fn": 705,
+              "fp": 110,
+              "tn": 235425,
+              "f1": 0.03778040141676505,
+              "recall": 0.022191400832177532,
+              "precision": 0.12698412698412698,
+              "fpr": 0.0004670218863438555,
+              "undefined": {}
+            },
+            "recheck": {
+              "threshold": 0.085923,
+              "flagged": 11813,
+              "tp": 162,
+              "fp": 11651,
+              "rate": 0.05,
+              "recall": 0.2247,
+              "random_expected_tp": 36.1
+            },
+            "average_precision": 0.02075,
+            "roc_auc": 0.5752
+          },
+          "free_gb_before": 9.4,
+          "free_gb_after": 9.3,
+          "peak_process_gb": 11.6,
+          "fitted_iterations": 63,
+          "seconds": 95.0
+        },
+        {
+          "id": 7,
+          "phase": "주변",
+          "params": {
+            "class_weight": {
+              "0": 1,
+              "1": 24
+            },
+            "learning_rate": 0.09,
+            "max_leaf_nodes": 31,
+            "min_samples_leaf": 100,
+            "l2_regularization": 0.3,
+            "max_iter": 180
+          },
+          "setting": "불량 가중치 24, 잎 31개, 잎 최소 100건, 학습률 0.09, L2 0.3, 최대 반복 180",
+          "is_current": false,
+          "artifact": "hist-7.joblib",
+          "fit_seconds": 94.5,
+          "validation": {
+            "rows": 236256,
+            "positive": 721,
+            "at_0_5": {
+              "tp": 74,
+              "fn": 647,
+              "fp": 2096,
+              "tn": 233439,
+              "f1": 0.05119335869941197,
+              "recall": 0.10263522884882108,
+              "precision": 0.034101382488479264,
+              "fpr": 0.008898889761606556,
+              "undefined": {}
+            },
+            "recheck": {
+              "threshold": 0.184107,
+              "flagged": 11813,
+              "tp": 161,
+              "fp": 11652,
+              "rate": 0.05,
+              "recall": 0.2233,
+              "random_expected_tp": 36.1
+            },
+            "average_precision": 0.0181,
+            "roc_auc": 0.5738
+          },
+          "free_gb_before": 9.3,
+          "free_gb_after": 9.3,
+          "peak_process_gb": 11.6,
+          "fitted_iterations": 68,
+          "seconds": 100.5
+        },
+        {
+          "id": 8,
+          "phase": "주변",
+          "params": {
+            "class_weight": {
+              "0": 1,
+              "1": 16
+            },
+            "learning_rate": 0.09,
+            "max_leaf_nodes": 31,
+            "min_samples_leaf": 100,
+            "l2_regularization": 0.3,
+            "max_iter": 180
+          },
+          "setting": "불량 가중치 16, 잎 31개, 잎 최소 100건, 학습률 0.09, L2 0.3, 최대 반복 180",
+          "is_current": false,
+          "artifact": "hist-8.joblib",
+          "fit_seconds": 70.8,
+          "validation": {
+            "rows": 236256,
+            "positive": 721,
+            "at_0_5": {
+              "tp": 45,
+              "fn": 676,
+              "fp": 683,
+              "tn": 234852,
+              "f1": 0.062111801242236024,
+              "recall": 0.06241331484049931,
+              "precision": 0.061813186813186816,
+              "fpr": 0.002899781348844121,
+              "undefined": {}
+            },
+            "recheck": {
+              "threshold": 0.129028,
+              "flagged": 11813,
+              "tp": 162,
+              "fp": 11651,
+              "rate": 0.05,
+              "recall": 0.2247,
+              "random_expected_tp": 36.1
+            },
+            "average_precision": 0.02039,
+            "roc_auc": 0.5727
+          },
+          "free_gb_before": 9.3,
+          "free_gb_after": 9.3,
+          "peak_process_gb": 11.6,
+          "fitted_iterations": 45,
+          "seconds": 76.1
+        },
+        {
+          "id": 9,
+          "phase": "주변",
+          "params": {
+            "class_weight": {
+              "0": 1,
+              "1": 18
+            },
+            "learning_rate": 0.09,
+            "max_leaf_nodes": 34,
+            "min_samples_leaf": 90,
+            "l2_regularization": 0.3,
+            "max_iter": 180
+          },
+          "setting": "불량 가중치 18, 잎 34개, 잎 최소 90건, 학습률 0.09, L2 0.3, 최대 반복 180",
+          "is_current": false,
+          "artifact": "hist-9.joblib",
+          "fit_seconds": 84.0,
+          "validation": {
+            "rows": 236256,
+            "positive": 721,
+            "at_0_5": {
+              "tp": 48,
+              "fn": 673,
+              "fp": 1008,
+              "tn": 234527,
+              "f1": 0.05402363534046145,
+              "recall": 0.06657420249653259,
+              "precision": 0.045454545454545456,
+              "fpr": 0.004279618740314603,
+              "undefined": {}
+            },
+            "recheck": {
+              "threshold": 0.145958,
+              "flagged": 11813,
+              "tp": 162,
+              "fp": 11651,
+              "rate": 0.05,
+              "recall": 0.2247,
+              "random_expected_tp": 36.1
+            },
+            "average_precision": 0.01975,
+            "roc_auc": 0.5672
+          },
+          "free_gb_before": 9.3,
+          "free_gb_after": 9.5,
+          "peak_process_gb": 11.6,
+          "fitted_iterations": 57,
+          "seconds": 89.2
+        },
+        {
+          "id": 10,
+          "phase": "주변",
+          "params": {
+            "class_weight": {
+              "0": 1,
+              "1": 18
+            },
+            "learning_rate": 0.1,
+            "max_leaf_nodes": 31,
+            "min_samples_leaf": 100,
+            "l2_regularization": 0.3,
+            "max_iter": 160
+          },
+          "setting": "불량 가중치 18, 잎 31개, 잎 최소 100건, 학습률 0.1, L2 0.3, 최대 반복 160",
+          "is_current": false,
+          "artifact": "hist-10.joblib",
+          "fit_seconds": 57.2,
+          "validation": {
+            "rows": 236256,
+            "positive": 721,
+            "at_0_5": {
+              "tp": 53,
+              "fn": 668,
+              "fp": 1138,
+              "tn": 234397,
+              "f1": 0.05543933054393305,
+              "recall": 0.07350901525658807,
+              "precision": 0.04450041981528128,
+              "fpr": 0.004831553696902796,
+              "undefined": {}
+            },
+            "recheck": {
+              "threshold": 0.149557,
+              "flagged": 11813,
+              "tp": 156,
+              "fp": 11657,
+              "rate": 0.05,
+              "recall": 0.2164,
+              "random_expected_tp": 36.1
+            },
+            "average_precision": 0.0186,
+            "roc_auc": 0.5643
+          },
+          "free_gb_before": 9.5,
+          "free_gb_after": 9.5,
+          "peak_process_gb": 11.6,
+          "fitted_iterations": 37,
+          "seconds": 61.4
+        }
+      ],
+      "refinement": {
+        "anchor": 3,
+        "candidates": [
+          {
+            "class_weight": {
+              "0": 1,
+              "1": 24
+            },
+            "learning_rate": 0.09,
+            "max_leaf_nodes": 31,
+            "min_samples_leaf": 100,
+            "l2_regularization": 0.3,
+            "max_iter": 180
+          },
+          {
+            "class_weight": {
+              "0": 1,
+              "1": 16
+            },
+            "learning_rate": 0.09,
+            "max_leaf_nodes": 31,
+            "min_samples_leaf": 100,
+            "l2_regularization": 0.3,
+            "max_iter": 180
+          },
+          {
+            "class_weight": {
+              "0": 1,
+              "1": 18
+            },
+            "learning_rate": 0.09,
+            "max_leaf_nodes": 34,
+            "min_samples_leaf": 90,
+            "l2_regularization": 0.3,
+            "max_iter": 180
+          },
+          {
+            "class_weight": {
+              "0": 1,
+              "1": 18
+            },
+            "learning_rate": 0.1,
+            "max_leaf_nodes": 31,
+            "min_samples_leaf": 100,
+            "l2_regularization": 0.3,
+            "max_iter": 160
+          }
+        ]
+      },
+      "criterion": "Validation F1(0.5). 같으면 재현율이 높은 쪽, 그래도 같으면 먼저 돌린 쪽 (L3 직전 튜닝과 같음)",
+      "ranking": [
+        8,
+        3,
+        10,
+        9,
+        7,
+        1,
+        2,
+        6,
+        4,
+        5
+      ],
+      "chosen": 8,
+      "current": 5,
+      "ranking_by_top5_reference": [
+        4,
+        6,
+        8,
+        9,
+        3,
+        1,
+        7,
+        2,
+        5,
+        10
+      ],
+      "chosen_sha256": "c7810f20da7f99821229be25eee39a75e68902c0766c51119d363007c93dff3f"
+    },
+    {
+      "key": "forest",
+      "model": "랜덤포레스트",
+      "estimator": "RandomForestClassifier",
+      "seed": 42,
+      "state": "complete",
+      "attempts": [
+        {
+          "id": 1,
+          "phase": "기준",
+          "params": {
+            "class_weight": {
+              "0": 1,
+              "1": 10
+            },
+            "max_depth": 13,
+            "min_samples_leaf": 17,
+            "max_features": 40,
+            "n_estimators": 80
+          },
+          "setting": "불량 가중치 10, 깊이 13, 잎 최소 17건, 분기 열 40, 나무 80그루",
+          "is_current": false,
+          "artifact": "forest-1.joblib",
+          "fit_seconds": 256.3,
+          "validation": {
+            "rows": 236256,
+            "positive": 721,
+            "at_0_5": {
+              "tp": 8,
+              "fn": 713,
+              "fp": 19,
+              "tn": 235516,
+              "f1": 0.0213903743315508,
+              "recall": 0.011095700416088766,
+              "precision": 0.2962962962962963,
+              "fpr": 8.06674167321205e-05,
+              "undefined": {}
+            },
+            "recheck": {
+              "threshold": 0.085047,
+              "flagged": 11813,
+              "tp": 160,
+              "fp": 11653,
+              "rate": 0.05,
+              "recall": 0.2219,
+              "random_expected_tp": 36.1
+            },
+            "average_precision": 0.01354,
+            "roc_auc": 0.5555
+          },
+          "free_gb_before": 12.6,
+          "free_gb_after": 11.7,
+          "peak_process_gb": 3.6,
+          "seconds": 261.5
+        },
+        {
+          "id": 2,
+          "phase": "초기",
+          "params": {
+            "class_weight": {
+              "0": 1,
+              "1": 7
+            },
+            "max_depth": 13,
+            "min_samples_leaf": 17,
+            "max_features": 40,
+            "n_estimators": 80
+          },
+          "setting": "불량 가중치 7, 깊이 13, 잎 최소 17건, 분기 열 40, 나무 80그루",
+          "is_current": false,
+          "artifact": "forest-2.joblib",
+          "fit_seconds": 262.3,
+          "validation": {
+            "rows": 236256,
+            "positive": 721,
+            "at_0_5": {
+              "tp": 8,
+              "fn": 713,
+              "fp": 15,
+              "tn": 235520,
+              "f1": 0.021505376344086023,
+              "recall": 0.011095700416088766,
+              "precision": 0.34782608695652173,
+              "fpr": 6.368480268325302e-05,
+              "undefined": {}
+            },
+            "recheck": {
+              "threshold": 0.063635,
+              "flagged": 11813,
+              "tp": 165,
+              "fp": 11648,
+              "rate": 0.05,
+              "recall": 0.2288,
+              "random_expected_tp": 36.1
+            },
+            "average_precision": 0.01468,
+            "roc_auc": 0.5629
+          },
+          "free_gb_before": 11.7,
+          "free_gb_after": 11.8,
+          "peak_process_gb": 3.6,
+          "seconds": 267.0
+        },
+        {
+          "id": 3,
+          "phase": "초기",
+          "params": {
+            "class_weight": {
+              "0": 1,
+              "1": 18
+            },
+            "max_depth": 13,
+            "min_samples_leaf": 17,
+            "max_features": 40,
+            "n_estimators": 80
+          },
+          "setting": "불량 가중치 18, 깊이 13, 잎 최소 17건, 분기 열 40, 나무 80그루",
+          "is_current": true,
+          "artifact": "forest-3.joblib",
+          "fit_seconds": 240.5,
+          "validation": {
+            "rows": 236256,
+            "positive": 721,
+            "at_0_5": {
+              "tp": 8,
+              "fn": 713,
+              "fp": 18,
+              "tn": 235517,
+              "f1": 0.0214190093708166,
+              "recall": 0.011095700416088766,
+              "precision": 0.3076923076923077,
+              "fpr": 7.642176321990362e-05,
+              "undefined": {}
+            },
+            "recheck": {
+              "threshold": 0.128048,
+              "flagged": 11813,
+              "tp": 166,
+              "fp": 11647,
+              "rate": 0.05,
+              "recall": 0.2302,
+              "random_expected_tp": 36.1
+            },
+            "average_precision": 0.01369,
+            "roc_auc": 0.569
+          },
+          "free_gb_before": 11.8,
+          "free_gb_after": 11.5,
+          "peak_process_gb": 3.6,
+          "seconds": 245.5
+        },
+        {
+          "id": 4,
+          "phase": "초기",
+          "params": {
+            "class_weight": {
+              "0": 1,
+              "1": 10
+            },
+            "max_depth": 11,
+            "min_samples_leaf": 23,
+            "max_features": 40,
+            "n_estimators": 70
+          },
+          "setting": "불량 가중치 10, 깊이 11, 잎 최소 23건, 분기 열 40, 나무 70그루",
+          "is_current": false,
+          "artifact": "forest-4.joblib",
+          "fit_seconds": 194.4,
+          "validation": {
+            "rows": 236256,
+            "positive": 721,
+            "at_0_5": {
+              "tp": 8,
+              "fn": 713,
+              "fp": 16,
+              "tn": 235519,
+              "f1": 0.021476510067114093,
+              "recall": 0.011095700416088766,
+              "precision": 0.3333333333333333,
+              "fpr": 6.793045619546989e-05,
+              "undefined": {}
+            },
+            "recheck": {
+              "threshold": 0.084766,
+              "flagged": 11813,
+              "tp": 162,
+              "fp": 11651,
+              "rate": 0.05,
+              "recall": 0.2247,
+              "random_expected_tp": 36.1
+            },
+            "average_precision": 0.01474,
+            "roc_auc": 0.5758
+          },
+          "free_gb_before": 11.6,
+          "free_gb_after": 11.5,
+          "peak_process_gb": 3.6,
+          "seconds": 199.0
+        },
+        {
+          "id": 5,
+          "phase": "초기",
+          "params": {
+            "class_weight": {
+              "0": 1,
+              "1": 10
+            },
+            "max_depth": 15,
+            "min_samples_leaf": 13,
+            "max_features": 40,
+            "n_estimators": 70
+          },
+          "setting": "불량 가중치 10, 깊이 15, 잎 최소 13건, 분기 열 40, 나무 70그루",
+          "is_current": false,
+          "artifact": "forest-5.joblib",
+          "fit_seconds": 249.7,
+          "validation": {
+            "rows": 236256,
+            "positive": 721,
+            "at_0_5": {
+              "tp": 8,
+              "fn": 713,
+              "fp": 19,
+              "tn": 235516,
+              "f1": 0.0213903743315508,
+              "recall": 0.011095700416088766,
+              "precision": 0.2962962962962963,
+              "fpr": 8.06674167321205e-05,
+              "undefined": {}
+            },
+            "recheck": {
+              "threshold": 0.091283,
+              "flagged": 11813,
+              "tp": 160,
+              "fp": 11653,
+              "rate": 0.05,
+              "recall": 0.2219,
+              "random_expected_tp": 36.1
+            },
+            "average_precision": 0.01377,
+            "roc_auc": 0.5659
+          },
+          "free_gb_before": 11.5,
+          "free_gb_after": 11.5,
+          "peak_process_gb": 3.6,
+          "seconds": 254.6
+        },
+        {
+          "id": 6,
+          "phase": "초기",
+          "params": {
+            "class_weight": {
+              "0": 1,
+              "1": 10
+            },
+            "max_depth": 13,
+            "min_samples_leaf": 17,
+            "max_features": "sqrt",
+            "n_estimators": 70
+          },
+          "setting": "불량 가중치 10, 깊이 13, 잎 최소 17건, 분기 열 sqrt, 나무 70그루",
+          "is_current": false,
+          "artifact": "forest-6.joblib",
+          "fit_seconds": 161.5,
+          "validation": {
+            "rows": 236256,
+            "positive": 721,
+            "at_0_5": {
+              "tp": 7,
+              "fn": 714,
+              "fp": 13,
+              "tn": 235522,
+              "f1": 0.018893387314439947,
+              "recall": 0.009708737864077669,
+              "precision": 0.35,
+              "fpr": 5.5193495658819284e-05,
+              "undefined": {}
+            },
+            "recheck": {
+              "threshold": 0.091206,
+              "flagged": 11813,
+              "tp": 165,
+              "fp": 11648,
+              "rate": 0.05,
+              "recall": 0.2288,
+              "random_expected_tp": 36.1
+            },
+            "average_precision": 0.01469,
+            "roc_auc": 0.5639
+          },
+          "free_gb_before": 11.5,
+          "free_gb_after": 11.6,
+          "peak_process_gb": 3.6,
+          "seconds": 166.1
+        },
+        {
+          "id": 7,
+          "phase": "주변",
+          "params": {
+            "class_weight": {
+              "0": 1,
+              "1": 9
+            },
+            "max_depth": 13,
+            "min_samples_leaf": 17,
+            "max_features": 40,
+            "n_estimators": 80
+          },
+          "setting": "불량 가중치 9, 깊이 13, 잎 최소 17건, 분기 열 40, 나무 80그루",
+          "is_current": false,
+          "artifact": "forest-7.joblib",
+          "fit_seconds": 258.8,
+          "validation": {
+            "rows": 236256,
+            "positive": 721,
+            "at_0_5": {
+              "tp": 8,
+              "fn": 713,
+              "fp": 15,
+              "tn": 235520,
+              "f1": 0.021505376344086023,
+              "recall": 0.011095700416088766,
+              "precision": 0.34782608695652173,
+              "fpr": 6.368480268325302e-05,
+              "undefined": {}
+            },
+            "recheck": {
+              "threshold": 0.080239,
+              "flagged": 11813,
+              "tp": 168,
+              "fp": 11645,
+              "rate": 0.05,
+              "recall": 0.233,
+              "random_expected_tp": 36.1
+            },
+            "average_precision": 0.01475,
+            "roc_auc": 0.5623
+          },
+          "free_gb_before": 11.6,
+          "free_gb_after": 11.4,
+          "peak_process_gb": 3.6,
+          "seconds": 263.7
+        },
+        {
+          "id": 8,
+          "phase": "주변",
+          "params": {
+            "class_weight": {
+              "0": 1,
+              "1": 5
+            },
+            "max_depth": 13,
+            "min_samples_leaf": 17,
+            "max_features": 40,
+            "n_estimators": 80
+          },
+          "setting": "불량 가중치 5, 깊이 13, 잎 최소 17건, 분기 열 40, 나무 80그루",
+          "is_current": false,
+          "artifact": "forest-8.joblib",
+          "fit_seconds": 263.2,
+          "validation": {
+            "rows": 236256,
+            "positive": 721,
+            "at_0_5": {
+              "tp": 8,
+              "fn": 713,
+              "fp": 9,
+              "tn": 235526,
+              "f1": 0.02168021680216802,
+              "recall": 0.011095700416088766,
+              "precision": 0.47058823529411764,
+              "fpr": 3.821088160995181e-05,
+              "undefined": {}
+            },
+            "recheck": {
+              "threshold": 0.05217,
+              "flagged": 11813,
+              "tp": 162,
+              "fp": 11651,
+              "rate": 0.05,
+              "recall": 0.2247,
+              "random_expected_tp": 36.1
+            },
+            "average_precision": 0.01521,
+            "roc_auc": 0.555
+          },
+          "free_gb_before": 11.4,
+          "free_gb_after": 11.4,
+          "peak_process_gb": 3.6,
+          "seconds": 267.7
+        },
+        {
+          "id": 9,
+          "phase": "주변",
+          "params": {
+            "class_weight": {
+              "0": 1,
+              "1": 7
+            },
+            "max_depth": 14,
+            "min_samples_leaf": 14,
+            "max_features": 40,
+            "n_estimators": 80
+          },
+          "setting": "불량 가중치 7, 깊이 14, 잎 최소 14건, 분기 열 40, 나무 80그루",
+          "is_current": false,
+          "artifact": "forest-9.joblib",
+          "fit_seconds": 271.7,
+          "validation": {
+            "rows": 236256,
+            "positive": 721,
+            "at_0_5": {
+              "tp": 8,
+              "fn": 713,
+              "fp": 13,
+              "tn": 235522,
+              "f1": 0.0215633423180593,
+              "recall": 0.011095700416088766,
+              "precision": 0.38095238095238093,
+              "fpr": 5.5193495658819284e-05,
+              "undefined": {}
+            },
+            "recheck": {
+              "threshold": 0.067086,
+              "flagged": 11813,
+              "tp": 166,
+              "fp": 11647,
+              "rate": 0.05,
+              "recall": 0.2302,
+              "random_expected_tp": 36.1
+            },
+            "average_precision": 0.0137,
+            "roc_auc": 0.5601
+          },
+          "free_gb_before": 11.4,
+          "free_gb_after": 11.4,
+          "peak_process_gb": 3.6,
+          "seconds": 276.5
+        },
+        {
+          "id": 10,
+          "phase": "주변",
+          "params": {
+            "class_weight": {
+              "0": 1,
+              "1": 7
+            },
+            "max_depth": 13,
+            "min_samples_leaf": 17,
+            "max_features": 40,
+            "n_estimators": 70
+          },
+          "setting": "불량 가중치 7, 깊이 13, 잎 최소 17건, 분기 열 40, 나무 70그루",
+          "is_current": false,
+          "artifact": "forest-10.joblib",
+          "fit_seconds": 223.3,
+          "validation": {
+            "rows": 236256,
+            "positive": 721,
+            "at_0_5": {
+              "tp": 8,
+              "fn": 713,
+              "fp": 15,
+              "tn": 235520,
+              "f1": 0.021505376344086023,
+              "recall": 0.011095700416088766,
+              "precision": 0.34782608695652173,
+              "fpr": 6.368480268325302e-05,
+              "undefined": {}
+            },
+            "recheck": {
+              "threshold": 0.063763,
+              "flagged": 11813,
+              "tp": 165,
+              "fp": 11648,
+              "rate": 0.05,
+              "recall": 0.2288,
+              "random_expected_tp": 36.1
+            },
+            "average_precision": 0.01446,
+            "roc_auc": 0.5509
+          },
+          "free_gb_before": 11.5,
+          "free_gb_after": 11.3,
+          "peak_process_gb": 3.6,
+          "seconds": 227.8
+        }
+      ],
+      "refinement": {
+        "anchor": 2,
+        "candidates": [
+          {
+            "class_weight": {
+              "0": 1,
+              "1": 9
+            },
+            "max_depth": 13,
+            "min_samples_leaf": 17,
+            "max_features": 40,
+            "n_estimators": 80
+          },
+          {
+            "class_weight": {
+              "0": 1,
+              "1": 5
+            },
+            "max_depth": 13,
+            "min_samples_leaf": 17,
+            "max_features": 40,
+            "n_estimators": 80
+          },
+          {
+            "class_weight": {
+              "0": 1,
+              "1": 7
+            },
+            "max_depth": 14,
+            "min_samples_leaf": 14,
+            "max_features": 40,
+            "n_estimators": 80
+          },
+          {
+            "class_weight": {
+              "0": 1,
+              "1": 7
+            },
+            "max_depth": 13,
+            "min_samples_leaf": 17,
+            "max_features": 40,
+            "n_estimators": 70
+          }
+        ]
+      },
+      "criterion": "Validation F1(0.5). 같으면 재현율이 높은 쪽, 그래도 같으면 먼저 돌린 쪽 (L3 직전 튜닝과 같음)",
+      "ranking": [
+        8,
+        9,
+        2,
+        7,
+        10,
+        4,
+        3,
+        1,
+        5,
+        6
+      ],
+      "chosen": 8,
+      "current": 3,
+      "ranking_by_top5_reference": [
+        7,
+        9,
+        3,
+        6,
+        2,
+        10,
+        8,
+        4,
+        5,
+        1
+      ],
+      "chosen_sha256": "a996d6470c9ef6467165909567aa804822633892c94a578daecb7ae84ef67811"
+    }
+  ],
+  "threshold": 0.5,
+  "rate": 0.05,
+  "seed": 42,
+  "sklearn": "1.9.1",
+  "locked_at": "2026-12-23 18:29:16"
+}

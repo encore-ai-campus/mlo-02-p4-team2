@@ -1,0 +1,98 @@
+{
+  "hist": {
+    "params": {
+      "class_weight": {
+        "0": 1,
+        "1": 10
+      },
+      "learning_rate": 0.09,
+      "max_leaf_nodes": 38,
+      "min_samples_leaf": 80,
+      "l2_regularization": 0.3,
+      "max_iter": 180
+    },
+    "setting": "불량 가중치 10, 잎 38개, 잎 최소 80건, 학습률 0.09, L2 0.3, 최대 반복 180",
+    "is_current": true,
+    "artifact": "check-hist.joblib",
+    "fit_seconds": 119.0,
+    "validation": {
+      "rows": 236256,
+      "positive": 721,
+      "at_0_5": {
+        "tp": 15,
+        "fn": 706,
+        "fp": 102,
+        "tn": 235433,
+        "f1": 0.03579952267303103,
+        "recall": 0.020804438280166437,
+        "precision": 0.1282051282051282,
+        "fpr": 0.00043305665824612056,
+        "undefined": {}
+      },
+      "recheck": {
+        "threshold": 0.093341,
+        "flagged": 11813,
+        "tp": 159,
+        "fp": 11654,
+        "rate": 0.05,
+        "recall": 0.2205,
+        "random_expected_tp": 36.1
+      },
+      "average_precision": 0.02013,
+      "roc_auc": 0.5603
+    },
+    "free_gb_before": 12.2,
+    "free_gb_after": 10.0,
+    "peak_process_gb": 10.7,
+    "fitted_iterations": 50,
+    "seconds": 126.5,
+    "matches_repo_results": true
+  },
+  "forest": {
+    "params": {
+      "class_weight": {
+        "0": 1,
+        "1": 18
+      },
+      "max_depth": 13,
+      "min_samples_leaf": 17,
+      "max_features": 40,
+      "n_estimators": 80
+    },
+    "setting": "불량 가중치 18, 깊이 13, 잎 최소 17건, 분기 열 40, 나무 80그루",
+    "is_current": true,
+    "artifact": "check-forest.joblib",
+    "fit_seconds": 282.7,
+    "validation": {
+      "rows": 236256,
+      "positive": 721,
+      "at_0_5": {
+        "tp": 8,
+        "fn": 713,
+        "fp": 18,
+        "tn": 235517,
+        "f1": 0.0214190093708166,
+        "recall": 0.011095700416088766,
+        "precision": 0.3076923076923077,
+        "fpr": 7.642176321990362e-05,
+        "undefined": {}
+      },
+      "recheck": {
+        "threshold": 0.128048,
+        "flagged": 11813,
+        "tp": 166,
+        "fp": 11647,
+        "rate": 0.05,
+        "recall": 0.2302,
+        "random_expected_tp": 36.1
+      },
+      "average_precision": 0.01369,
+      "roc_auc": 0.569
+    },
+    "free_gb_before": 12.4,
+    "free_gb_after": 11.5,
+    "peak_process_gb": 10.7,
+    "seconds": 292.6,
+    "matches_repo_results": true
+  }
+}
