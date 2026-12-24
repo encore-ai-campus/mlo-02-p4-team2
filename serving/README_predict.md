@@ -20,7 +20,7 @@ python -m tools.predict_evidence run                    # 켜 둔 API에 시험 
 | 지점 `checkpoint` | 모델 |
 |---|---|
 | `prior_line_end`, `l3_entry` | `bosch-l3-risk` |
-| `l3_mid` | `bosch-l3-mid-risk` (아직 등록 전이면 503) |
+| `l3_mid` | `bosch-l3-mid-risk` (12/23에 v1 등록. 모델을 등록하지 않은 환경에서는 503) |
 
 지점별 이름은 환경 변수 `CHECKPOINT_MODELS`(예: `l3_entry=bosch-histgb-full-numeric`)로 바꿀 수 있습니다.
 
@@ -30,9 +30,11 @@ HGB는 측정값을 정해진 순서대로, 빈칸은 NaN 그대로 받습니다
 
 | 모델 입력 열 수 | 입력 방식 | 예 |
 |---|---|---|
-| 968 | 측정값 전체, `feature_columns.json` 순서, 빈칸 NaN | HistGB #10 (`results/top_two/histgb-10-rf-09-handoff`, MLflow `bosch-histgb-full-numeric`) |
+| 968 | 측정값 전체, `feature_columns.json` 순서, 빈칸 NaN | L3 중간 HistGB (`results/top_two/l3-mid-histgb-05-rf-03`, MLflow `bosch-l3-mid-risk`), 공정 전체 HistGB #10 (`results/top_two/histgb-10-rf-09-handoff`, MLflow `bosch-histgb-full-numeric`, 기록용) |
 | 723 | 그중 L0~L2 측정값만, 같은 순서 | L3 진입 전 HistGB #05 (`results/top_two/pre-l3-histgb-05-rf-03`) |
 | `bosch_inputs`가 붙은 모델 | 날짜 요약 + 빈칸 0 + 관측여부 (`tree_inputs`) | 예전 랜덤포레스트 방식 |
+
+`#10`·`#05`는 서로 다른 설정 비교에서 붙은 번호입니다. `#10`은 공정 전체 값 세부 튜닝에서, `#05`는 L3 진입 전 설정 비교에서 고른 설정입니다([메인 README](../README.md#l3-진입-전-실험)).
 
 **L3 진입 직전 기준**: `prior_line_end`, `l3_entry` 요청에는 L3 기록이 없습니다. 그래서 이 지점에는 L0~L2만 쓰는 723열 모델을 권합니다.
 968열 모델을 이 지점에 연결하면 L3 칸이 늘 비어 있어 판정 이유에 주의 문구를 남깁니다.
@@ -102,7 +104,7 @@ python -m tools.replay --data-dir <원본 CSV 폴더> --split train --start 1360
 |---|---|---|---|---|---|---|
 | `prior_line_end` (L3 직전) | 320 (2.1%) | 130 | 4 | 316 | 126 | 1.36 |
 | `l3_entry` (L3 진입) | 320 (2.1%) | 130 | 4 | 316 | 126 | 0.03 |
-| `l3_mid` (L3 중간) | - | - | - | - | - | 지점 모델 `bosch-l3-mid-risk` 미등록, 15,000건 모두 503 |
+| `l3_mid` (L3 중간) | - | - | - | - | - | 12/22 리플레이 당시 지점 모델 `bosch-l3-mid-risk` 미등록, 15,000건 모두 503 (12/23에 v1 등록) |
 
 - 검출률 3.1% (4/130), 재검사 정밀도 1.3% (4/320). 두 지점 점수가 같습니다(같은 모델에 L3 이전 측정값만 들어감).
 - 재검사 비율이 허용량 5%보다 낮은 2.1%입니다. 검증 구간 기준 점수가 Test 구간에서는 덜 걸리며, 시간에 따른 분포 변화 영향으로 보입니다.

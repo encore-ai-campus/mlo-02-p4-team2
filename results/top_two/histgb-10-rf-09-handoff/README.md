@@ -1,13 +1,19 @@
-# Bosch 최종 튜닝 모델 전달 자료
+# 공정 전체 값 세부 튜닝 모델 기록
 
-## 최종 Test에 사용한 모델
+> 이 폴더는 **공정이 모두 끝난 뒤의 측정값 968열**로 HistGB와 랜덤포레스트를 세부 튜닝한 기록입니다. **예측 API가 쓰는 모델이 아닙니다.** 예측 API는 판정 지점별로 다시 학습한 [L3 진입 전](../pre-l3-histgb-05-rf-03/)·[L3 중간](../l3-mid-histgb-05-rf-03/) 모델을 씁니다.
+>
+> - 여기서 고른 설정은 L3 진입 전 설정 비교의 출발점이 됐습니다. `#10`·`#09`는 이 튜닝에서 비교한 설정 중 고른 것의 번호입니다.
+> - 입력 열 순서 파일([feature_columns.json](schema/feature_columns.json))은 예측 API와 재학습 DAG가 함께 씁니다.
+> - 폴더 이름은 코드와 빌드 파일이 경로로 쓰고 있어 그대로 둡니다.
+
+## Test 평가에 사용한 모델
 
 | 모델 | 파일 | Validation F1 | Test F1 | Test 혼동행렬 |
 |---|---|---:|---:|---|
 | HistGB #10 | [hist-10.joblib](models/hist-10.joblib) | 0.1767 | 0.0847 | TP 81, FN 887, FP 864, TN 234801 |
 | 랜덤포레스트 #09 | [forest-9.joblib](models/forest-9.joblib) | 0.1739 | 0.0834 | TP 76, FN 892, FP 779, TN 234886 |
 
-저장된 두 파일로 최종 Test를 다시 예측해 기존 결과와 대조했습니다. [검증 결과와 파일 해시](verification.json), [최종 파라미터 전체](training/selected_configs.json)
+저장된 두 파일로 Test를 다시 예측해 기존 결과와 대조했습니다. [검증 결과와 파일 해시](verification.json), [최종 파라미터 전체](training/selected_configs.json)
 
 ## 입력과 전처리
 

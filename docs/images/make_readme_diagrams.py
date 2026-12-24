@@ -77,18 +77,18 @@ def experiment_flow():
     W, H = 2.3, 1.05
     y1, y2 = 3.55, 1.25
     row1 = [(1.5, "원본 CSV", "numeric + date"), (4.75, "시간순 분할", "Train 60 · Val 20 · Test 20"),
-            (8.0, "1차 비교", "팀원 5명 × 모델 5종"), (11.25, "2차 세부 튜닝", "HistGB · 랜덤포레스트")]
+            (8.0, "알고리즘 비교", "팀원 5명 × 모델 5종"), (11.25, "판정 시점 정하기", "L3 진입 전 · L3 중간")]
     for x, t, s in row1:
         box(ax, x, y1, W, H, t, s)
     for (xa, *_), (xb, *_) in zip(row1, row1[1:]):
         arrow(ax, [(xa + W / 2, y1), (xb - W / 2, y1)], "상위 2종" if xa == 8.0 else None)
-    box(ax, 1.5, y2, W, H, "L3 진입 전 실험", "L0~L2 열 723개", edge=ACCENT)
-    box(ax, 6.4, y2, W + 0.3, H, "L3 중간 지점 실험", "L0~L3 앞부분 875열", edge=ACCENT)
-    box(ax, 11.95, y2, W + 0.6, H, "릴리스 검증", "MLflow · Airflow · FastAPI", edge=ACCENT)
-    # 2차 → L3 진입 전: 오른쪽 끝에서 내려와 왼쪽으로
+    box(ax, 1.5, y2, W, H, "L3 진입 전 실험", "723열 · 설정 10개씩 비교", edge=ACCENT)
+    box(ax, 6.4, y2, W + 0.3, H, "L3 중간 지점 실험", "875열 · 설정 10개씩 비교 후 유지", edge=ACCENT)
+    box(ax, 11.95, y2, W + 0.6, H, "등록 · 예측 API · 릴리스 검증", "MLflow · Airflow · FastAPI", edge=ACCENT)
+    # 판정 시점 → L3 진입 전: 오른쪽 끝에서 내려와 왼쪽으로
     arrow(ax, [(11.25 + W / 2, y1), (13.9, y1), (13.9, 2.4), (1.5, 2.4), (1.5, y2 + H / 2)])
-    arrow(ax, [(1.5 + W / 2, y2), (6.4 - (W + 0.3) / 2, y2)], "같은 설정")
-    arrow(ax, [(6.4 + (W + 0.3) / 2, y2), (11.95 - (W + 0.6) / 2, y2)], "등록 예정", dashed=True)
+    arrow(ax, [(1.5 + W / 2, y2), (6.4 - (W + 0.3) / 2, y2)], "고른 설정")
+    arrow(ax, [(6.4 + (W + 0.3) / 2, y2), (11.95 - (W + 0.6) / 2, y2)], "L3 중간 모델 등록")
     arrow(ax, [(1.5, y2 - H / 2), (1.5, 0.32), (11.95, 0.32), (11.95, y2 - H / 2)], "L3 진입 전 모델 등록",
           lpos=(6.4, 0.32))
     fig.savefig(OUT / "experiment_flow.png", dpi=170)
@@ -111,8 +111,8 @@ def system_overview():
     # 1행: 데이터 → 실험
     r1 = 9.35
     row = [(1.3, "Kaggle 원본 CSV", "numeric · date"), (3.65, "시간순 분할", "Train · Val · Test"),
-           (6.3, "1차 비교", "5명 × 모델 5종"), (8.75, "2차 세부 튜닝", "HistGB · 랜덤포레스트"),
-           (11.2, "L3 진입 전", "HistGB #05 · NaN RF"), (13.65, "L3 중간 지점", "HistGB #05")]
+           (6.3, "알고리즘 비교", "5명 × 모델 5종"), (8.75, "판정 시점 정하기", "L3 진입 전 · L3 중간"),
+           (11.2, "L3 진입 전", "723열 · HistGB · NaN RF"), (13.65, "L3 중간 지점", "875열 · HistGB")]
     for x, t, s in row:
         box(ax, x, r1, RW, H, t, s, edge=ACCENT if x > 10 else MUTED)
     for (xa, *_), (xb, *_) in zip(row, row[1:]):
@@ -122,8 +122,9 @@ def system_overview():
     # Airflow
     ax_x, AW = 1.77, 2.75
     dags = {"TD": (7.25, "bosch_training_data", "새 CSV 검사"),
-            "TR": (6.15, "bosch_model_training", "재학습 · 검증 · 후보 등록"),
-            "EV": (5.05, "bosch_model_evaluation", "champion·challenger 비교"),
+            "TR": (6.15, "bosch_l3_entry_training\nbosch_l3_mid_training", None),
+            "EV": (5.05, "bosch_model_evaluation", "후보와 champion 비교"),
+            "PR": (4.0, "bosch_model_promotion", "승인 후 champion 전환"),
             "FC": (2.95, "bosch_fastapi_check", "예측 API 상태 점검"),
             "DC": (1.15, "bosch_drift_check", "리플레이 후 드리프트 점검")}
     for _, (y, t, s) in dags.items():
@@ -131,12 +132,12 @@ def system_overview():
     arrow(ax, [(ax_x, 7.25 - H / 2), (ax_x, 6.15 + H / 2)])
 
     # MLflow
-    R1x, R1y, R1w, R1h = 7.85, 6.05, 3.0, 1.25
-    box(ax, R1x, R1y, R1w, R1h, "bosch-l3-risk", "champion v1 · HistGB #05\nchallenger v2 · NaN 랜덤포레스트",
+    R1x, R1y, R1w, R1h = 5.4, 6.05, 3.0, 1.25
+    box(ax, R1x, R1y, R1w, R1h, "bosch-l3-risk", "champion v1 · L3 진입 전 HistGB\nchallenger v2 · NaN 랜덤포레스트",
         edge=ACCENT)
-    box(ax, 5.02, R1y, 2.3, R1h, "학습·비교용 모델", "bosch-histgb-full-numeric\nbosch-f1-tuning")
-    R2x = 11.85
-    box(ax, R2x, 6.05, 2.4, H, "bosch-l3-mid-risk", "등록 예정", edge=PLAN)
+    R2x, R2w = 8.75, 3.0
+    box(ax, R2x, R1y, R2w, R1h, "bosch-l3-mid-risk", "champion v1 · L3 중간 HistGB\n재학습 후보는 별칭 없이 등록", edge=ACCENT)
+    box(ax, 11.95, R1y, 2.5, R1h, "공정 전체 모델 (기록)", "bosch-histgb-full-numeric\nbosch-f1-tuning")
 
     # FastAPI
     fy = 3.9
@@ -154,14 +155,15 @@ def system_overview():
     box(ax, GRx, my, W, H, "Grafana", "통합 대시보드")
 
     # 연결
-    arrow(ax, [(11.2 - 0.5, r1 - H / 2), (R1x + 0.6, R1y + R1h / 2)], "tools/mlflow 등록", lpos=(9.75, 7.85))
-    arrow(ax, [(13.65, r1 - H / 2), (R2x + 0.3, 6.05 + H / 2)], "등록 예정", dashed=True, lpos=(12.75, 7.85))
-    arrow(ax, [(ax_x + AW / 2, 6.15), (5.02 - 1.15, 6.15)])
-    arrow(ax, [(ax_x + AW / 2, 5.05), (5.02 - 1.15, 5.6)])
-    arrow(ax, [(R1x + 0.7, R1y - R1h / 2), (PRx - 0.2, fy + 0.425)], "@champion 로드", lpos=(8.6, 5.0))
-    arrow(ax, [(R2x, 6.05 - H / 2), (PRx + 0.5, fy + 0.425)], "@champion 로드", dashed=True, lpos=(10.6, 5.0))
-    arrow(ax, [(6.9, fy + 0.425), (6.9, R1y - R1h / 2)])
-    ax.text(6.82, 5.0, "alias 변경 후", ha="right", va="center", fontsize=9.5, color=MUTED, zorder=5,
+    arrow(ax, [(11.2 - 0.6, r1 - H / 2), (R1x + 0.9, R1y + R1h / 2)], "tools/mlflow 등록", lpos=(8.2, 7.75))
+    arrow(ax, [(13.65 - 0.3, r1 - H / 2), (R2x + 0.9, R1y + R1h / 2)], "등록", lpos=(11.75, 7.75))
+    arrow(ax, [(ax_x + AW / 2, 6.15), (R1x - R1w / 2, 6.15)], "후보 등록", lpos=(3.5, 6.42))
+    arrow(ax, [(ax_x + AW / 2, 5.05), (R1x - R1w / 2, 5.7)])
+    arrow(ax, [(ax_x + AW / 2, 4.0), (RLx - W / 2, 3.95)])
+    arrow(ax, [(R1x + 1.4, R1y - R1h / 2), (PRx - 0.3, fy + 0.425)], "@champion 로드", lpos=(7.65, 5.0))
+    arrow(ax, [(R2x + 0.4, R1y - R1h / 2), (PRx + 0.5, fy + 0.425)], "@champion 로드", lpos=(10.2, 5.02))
+    arrow(ax, [(6.5, fy + 0.425), (6.5, R1y - R1h / 2)])
+    ax.text(6.42, 5.0, "alias 변경 후", ha="right", va="center", fontsize=9.5, color=MUTED, zorder=5,
             bbox=dict(boxstyle="round,pad=0.18", fc="white", ec="none"))
     arrow(ax, [(ax_x + AW / 2, 2.95), (PRx - 0.45, 2.95), (PRx - 0.45, fy - 0.425)], "상태 확인 요청",
           lpos=(5.6, 2.95))
@@ -175,8 +177,6 @@ def system_overview():
     # 범례
     ax.plot([14.95, 15.55], [10.05, 10.05], color=LINE, lw=1.5)
     ax.text(15.65, 10.05, "구현한 연결", va="center", fontsize=9.5, color=MUTED)
-    ax.plot([14.95, 15.55], [9.65, 9.65], color=PLAN, lw=1.5, ls=(0, (4, 3)))
-    ax.text(15.65, 9.65, "연결 예정", va="center", fontsize=9.5, color=MUTED)
     fig.savefig(OUT / "system_overview.png", dpi=150)
     plt.close(fig)
 
