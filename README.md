@@ -32,7 +32,7 @@ Bosch 생산라인 데이터로 제품의 불량(`Response=1`)을 최종 검사 
 
 - **실험 → MLflow**: 실험 결과 모델 파일(joblib)을 [tools/mlflow](tools/mlflow/)로 등록합니다. 판정 임계값은 태그 `recheck_threshold`로 함께 저장합니다.
 - **MLflow → 예측 API**: 예측 API는 `models:/<이름>@champion`을 불러옵니다. 판정 지점 `prior_line_end`·`l3_entry`는 `bosch-l3-risk`, `l3_mid`는 `bosch-l3-mid-risk`를 씁니다. `champion` 별칭을 바꾸고 `POST /reload`를 부르면 새 버전으로 바뀝니다([릴리스 검증](#l3-모델-릴리스-검증-리허설)).
-- **Airflow**: CSV 배치 검증 후 두 L3 지점의 모델을 따로 학습하고, HistGB·랜덤포레스트 후보를 각 Registry에 등록합니다. `bosch_model_evaluation`은 선택한 지점의 후보를 기존 Champion과 비교해 통과한 후보에 `challenger` 별칭을 붙입니다. `bosch_model_promotion`은 팀 승인 후 `champion`과 FastAPI 서빙 버전을 전환합니다. [Airflow 실행 안내](pipelines/)
+- **Airflow**: CSV 배치 검증 후 두 L3 지점의 모델을 따로 학습하고, HistGB·랜덤포레스트 후보를 각 Registry에 등록합니다. `bosch_model_evaluation`은 선택한 지점의 후보를 기존 Champion과 비교해 통과한 후보에 `challenger` 별칭을 붙입니다(지금 두 지점의 `challenger`는 이 DAG가 아니라 팀이 비교 상대로 직접 지정한 것입니다. [판정 시점](#판정-시점-l3-진입-전과-l3-중간)). `bosch_model_promotion`은 팀 승인 후 `champion`과 FastAPI 서빙 버전을 전환합니다. [Airflow 실행 안내](pipelines/)
 - **모니터링**: Prometheus가 예측 API의 `/metrics`와 Evidently 점검 결과, Airflow·MLflow 지표를 모아 Grafana 대시보드 하나에 보여 줍니다([deploy/k8s/app-monitoring](deploy/k8s/app-monitoring/)).
 
 ## 공통 평가 기준
@@ -106,6 +106,14 @@ Bosch 생산라인 데이터로 제품의 불량(`Response=1`)을 최종 검사 
 판정 시점 뒤의 값을 쓰면 미래 정보를 미리 보는 셈이라 뺐습니다. S38은 도착 기준 스테이션은 아니지만 지점 시각 전에 끝난 기록이 없어 빠지고, S42·S46은 측정값 열이 없습니다. 그림 다시 그리기: [make_l3_mid_scope.py](docs/images/make_l3_mid_scope.py)
 
 - **재검사 기준 점수**는 각 모델이 Validation 부품에 매긴 점수 중 상위 5%가 끝나는 자리의 점수입니다. 두 지점의 모델은 임계값 0.5에서 Test 불량을 하나도 잡지 못해, 판정 기준을 0.5에서 이 점수로 바꿨습니다(아래 두 절).
+- **지점마다 `champion` 하나와 `challenger` 하나를 둡니다.** 예측 API는 `champion`만 부릅니다. `challenger`는 `champion`과 나란히 놓고 비교하려고 팀이 직접 지정한 비교 상대이고, 승격 기준을 통과했다는 뜻이 아닙니다.
+
+  | 판정 시점 | `champion` (서비스 중) | `challenger` (비교 상대) |
+  |---|---|---|
+  | L3 진입 전 `bosch-l3-risk` | v1 HistGB | v2 랜덤포레스트(결측 그대로), 12/18 등록 |
+  | L3 중간 `bosch-l3-mid-risk` | v1 HistGB | v5 랜덤포레스트, Run `082b79f82204443dbf492723f481b426`, 12/24 지정 |
+
+  비교 DAG(`bosch_model_evaluation`)는 세 조건을 모두 넘은 후보에만 `challenger`를 자동으로 붙입니다. 지금까지 자동으로 붙은 후보는 없고, 위 두 `challenger`는 모두 기준에 못 미쳐 교체를 보류한 모델입니다([L3 진입 전 실험](#l3-진입-전-실험), [후보 하나를 Run ID로 따라가기](#7-재학습-후보-하나를-run-id로-따라가기-12231224)).
 - 공정 전체 값으로 학습한 모델은 `bosch-f1-tuning`, `bosch-histgb-full-numeric`이라는 다른 이름으로 등록한 기록이며, 예측 API는 부르지 않습니다.
 
 ## L3 진입 전 실험
@@ -161,7 +169,7 @@ L3 중간에서 판정하면 스테이션 4곳의 작업 전에 의심 부품을
 | 랜덤포레스트, 결측 그대로 | 0.1280 | 23.0% (166/721) | 8.7% (84/964) | 4,464 (1.9%) | 4,380 |
 
 - L3 중간 HistGB는 L3 진입 전 HistGB보다 Test 불량을 약 4배 더 잡습니다(124건 대 31건). L3 앞부분 측정값이 더해진 효과입니다.
-- 두 모델 중 HistGB를 `bosch-l3-mid-risk`의 `champion`으로 등록했습니다. 임계값 0.5의 Validation F1이 더 높고(0.0358 대 0.0214) Test 불량을 더 많이 찾습니다(124건 대 84건). 랜덤포레스트는 오탐이 더 적고(4,380건 대 11,073건) 재검사 기준의 Test F1이 높아(0.031 대 0.020) 비교 후보로 유지합니다. 124건 대 84건의 차이는 대부분 재검사로 보내는 양의 차이(4.7% 대 1.9%)에서 나옵니다. 자세한 비교와 시범 적용을 멈추는 조건은 [HistGB를 고른 이유](#histgb를-고른-이유와-시범-적용을-멈추는-조건-1224)에 있습니다.
+- 두 모델 중 HistGB를 `bosch-l3-mid-risk`의 `champion`으로 등록했습니다. 임계값 0.5의 Validation F1이 더 높고(0.0358 대 0.0214) Test 불량을 더 많이 찾습니다(124건 대 84건). 랜덤포레스트는 오탐이 더 적고(4,380건 대 11,073건) 재검사 기준의 Test F1이 높아(0.031 대 0.020) 비교 후보로 유지합니다. 12월 24일에 같은 설정으로 재학습한 랜덤포레스트(v5)를 `bosch-l3-mid-risk`의 `challenger`로 직접 지정했습니다. 124건 대 84건의 차이는 대부분 재검사로 보내는 양의 차이(4.7% 대 1.9%)에서 나옵니다. 자세한 비교와 시범 적용을 멈추는 조건은 [HistGB를 고른 이유](#histgb를-고른-이유와-시범-적용을-멈추는-조건-1224)에 있습니다.
 - HistGB 파일을 FastAPI `POST /predict`(`checkpoint=l3_mid`)에 연결해 요청 5건을 보냈고, 응답 점수가 직접 계산한 점수와 같았습니다. [예측 API 실제 실행](#예측-api-실제-실행-결과)에서는 로컬 MLflow에 등록해 확인했고, 12월 23일에 공용 MLflow에 `bosch-l3-mid-risk` v1(`champion`)로 등록해 통합 예측 API가 불러옵니다([통합 환경 확인 화면](#통합-환경에서-l3-중간-모델-서비스-확인-1223)).
 
 [실험 안내와 재실행 방법](experiments/top_two/l3_mid/) · [모델·지표·분할](results/top_two/l3-mid-histgb-05-rf-03/)
@@ -387,7 +395,7 @@ L3 중간 모델이 불량을 더 많이 재검사로 보냈습니다. L3 중간
 
 - **적용 순서**: 지점 모델 `bosch-l3-mid-risk`로 등록 → 라인에 영향을 주지 않고 점수만 기록 → 새 데이터에서 4절 기준을 다시 확인 → 재검사 추천에 연결합니다. 재검사 허용량과 최소 조건에 못 미치면 추천을 멈추고 기존 검사 절차를 씁니다([멈추는 조건](#histgb를-고른-이유와-시범-적용을-멈추는-조건-1224)).
 - **모델 교체 방식**: v1(`bosch-l3-risk`)과 L3 중간 모델은 판정 지점과 등록 이름이 다릅니다. `champion` 별칭을 바꾸는 것이 아니라, 재검사 추천에 쓰는 지점을 L3 중간으로 옮깁니다.
-- **파이프라인은 그대로 운영합니다.** 실시간 판정, 경보, 모니터링, 드리프트 점검, 재학습은 쿠버에서 확인했습니다. 승격 보류·교체·롤백은 [로컬 리허설](#l3-모델-릴리스-검증-리허설)에서, 교체와 롤백은 12/23에 통합 환경에서도 수동으로 확인했습니다([7절](#7-재학습-후보-하나를-run-id로-따라가기-1223)).
+- **파이프라인은 그대로 운영합니다.** 실시간 판정, 경보, 모니터링, 드리프트 점검, 재학습은 쿠버에서 확인했습니다. 승격 보류·교체·롤백은 [로컬 리허설](#l3-모델-릴리스-검증-리허설)에서, 교체와 롤백은 12/23에 통합 환경에서도 수동으로 확인했습니다([7절](#7-재학습-후보-하나를-run-id로-따라가기-12231224)).
 - **적용 전 확인할 점**: L3 중간 HistGB의 검출 124건은 최소 기준과 같은 값입니다. 기준을 이 모델의 Test 결과로 정했기 때문에 새 데이터로 다시 확인합니다. 90배는 찾은 불량의 손해를 모두 막는다고 가정한 값이므로, 실제 비용을 받으면 다시 계산합니다.
 
 #### HistGB를 고른 이유와 시범 적용을 멈추는 조건 (12/24)
@@ -438,7 +446,7 @@ L3 중간 모델이 불량을 더 많이 재검사로 보냈습니다. L3 중간
 | 재학습 DAG를 일시정지한 채 재학습 호출 (실패 상황 시험) | 의도한 대로 `DagIsPaused`를 감지했고, 배치 ID·Airflow Run ID가 담긴 알림이 Discord 채널에 도착 |
 | 입력 열 목록이 없는 모델 | 예측 API가 점수를 계산하지 않고 `HOLD`로 답함(시험용 간이 입력은 `ALLOW_FALLBACK_INPUT=1`일 때만) |
 
-### 7. 재학습 후보 하나를 Run ID로 따라가기 (12/23)
+### 7. 재학습 후보 하나를 Run ID로 따라가기 (12/23\~12/24)
 
 재학습에서 나온 후보가 운영 모델이 되거나 보류되는 과정을, 후보 하나의 Run ID `082b79f82204443dbf492723f481b426`으로 끝까지 따라갔습니다. 대상은 L3 중간 지점의 랜덤포레스트 후보입니다.
 
@@ -446,10 +454,11 @@ L3 중간 모델이 불량을 더 많이 재검사로 보냈습니다. L3 중간
 |---:|---|---|---|
 | 1 | 재학습: `bosch_training_data`(지점 `l3_mid`) → `bosch_l3_mid_training` | 전체 train으로 랜덤포레스트 학습 | Airflow Run `manual__l3_mid_rf_full_20261223T071436Z`, MLflow Run `082b79f8…` |
 | 2 | 후보 등록 | `bosch-l3-mid-risk` **v5**. 별칭 없음 | 태그 `lifecycle=candidate`, `checkpoint=l3_mid`, `algorithm=random_forest`, `recheck_threshold=0.128048` |
-| 3 | 비교: `bosch_model_evaluation`(지점 `l3_mid`, 후보 v5) | 같은 Test 236,257건으로 `champion` v1과 후보를 각자의 기준 점수로 채점 | Airflow Run `manual__l3_mid_rf_eval_20261223T072010Z`, 결과는 아래 표 |
-| 4 | 판정: `update_challenger_alias` | 세 조건 중 재현율 미달 → `criteria_not_met` | `challenger` 별칭을 붙이지 않음 |
-| 5 | 보류 | `champion`은 v1 그대로, `challenger` 없음. `bosch_model_promotion`은 실행하지 않음 | 12/23 16:37 공용 MLflow 조회 |
-| 6 | 서빙 | 예측 API는 계속 v1(Run `cef62519…`)로 판정 | 별칭이 바뀌지 않아 `/reload` 대상 없음 |
+| 3 | 비교: `bosch_model_evaluation`(지점 `l3_mid`, 후보 v5) | 같은 Test 236,257건으로 `champion` v1과 후보를 각자의 기준 점수로 채점. 두 번 실행해 같은 결과 | 12/23 팀원 PC: Airflow Run `manual__l3_mid_rf_eval_20261223T072010Z`. 12/24 10:33\~10:41 통합 환경: Airflow Run `demo_eval_l3_mid_v5_20261224`. 결과는 아래 표 |
+| 4 | 판정: `update_challenger_alias` | 세 조건 중 재현율 미달 → 두 번 모두 `criteria_not_met` | DAG는 `challenger` 별칭을 붙이지 않음 |
+| 5 | 보류 | `champion` 교체를 보류. `champion`은 v1 그대로이고 `bosch_model_promotion`은 실행하지 않음 | 12/23 16:37 공용 MLflow 조회 (이때는 `challenger` 없음) |
+| 6 | 서빙 | 예측 API는 계속 v1(Run `cef62519…`)로 판정 | `champion`이 바뀌지 않아 `/reload` 대상 없음 |
+| 7 | 비교 상대로 지정 (12/24 11:10, 수동) | 팀이 v5에 `challenger` 별칭을 직접 붙임. 기준을 통과해서가 아니라 `champion`과 나란히 비교할 상대로 두기 위한 것 | `bosch-l3-mid-risk`: `champion` v1, `challenger` v5. `champion`과 서빙은 그대로 |
 
 | 평가 DAG의 조건 (같은 지점의 `champion` 대비) | `champion` v1 (HistGB) | 후보 v5 (랜덤포레스트) | 통과 |
 |---|---:|---:|---|
@@ -459,8 +468,8 @@ L3 중간 모델이 불량을 더 많이 재검사로 보냈습니다. L3 중간
 
 - 후보 v5의 Test 결과(84건, 오탐 4,380건)는 [L3 중간 지점 실험](#l3-중간-지점-실험)의 랜덤포레스트와 같은 숫자입니다. 재학습이 같은 결과를 다시 냈습니다.
 - **보류한 이유**: 후보는 모델과 재검사 기준 점수를 묶어 등록합니다. 두 모델의 실력은 거의 같지만([5절](#histgb를-고른-이유와-시범-적용을-멈추는-조건-1224)), v5는 등록된 기준 점수 0.128048로 Test의 1.9%만 재검사로 보내 84건을 찾았습니다. 이 기준 점수 그대로는 지금 `champion`보다 불량을 덜 찾으므로 보류했습니다.
-- **실행한 곳**: 1\~4번은 팀원(설호현) PC의 로컬 Airflow를 공용 MLflow에 연결해 실행했고, 등록 결과와 별칭은 통합 PC에서 공용 MLflow를 조회해 같은 값임을 확인했습니다. 통합 환경(통합 PC의 쿠버네티스) Airflow에는 두 DAG가 오류 없이 올라와 있으나 아직 실행하지 않았습니다.
-- **배포하는 경우**: 조건을 모두 넘은 후보는 `challenger`가 되고, 팀이 승인(`approve=true`)하면 `bosch_model_promotion`이 `champion`을 옮긴 뒤 `/reload`와 `/model`로 서빙 버전을 확인합니다. 이 DAG는 통합 환경에서 아직 실행하지 않았습니다(리로드 토큰과 Airflow Connection 설정이 필요).
+- **실행한 곳**: 1\~4번은 12/23에 팀원(설호현) PC의 로컬 Airflow를 공용 MLflow에 연결해 처음 실행했고, 등록 결과와 별칭은 통합 PC에서 공용 MLflow를 조회해 같은 값임을 확인했습니다. 3\~4번(비교와 판정)은 12/24에 통합 환경(통합 PC의 쿠버네티스) Airflow에서 다시 실행해 같은 결과를 얻었고, 시연 영상에 담았습니다.
+- **배포하는 경우**: 조건을 모두 넘은 후보는 `challenger`가 되고, 팀이 승인(`approve=true`)하면 `bosch_model_promotion`이 `champion`을 옮긴 뒤 `/reload`와 `/model`로 서빙 버전을 확인합니다. 이 DAG는 통합 환경에서 아직 끝까지 실행한 적이 없습니다(리로드 토큰과 Airflow Connection 설정이 필요).
 - **통합 환경에서 교체와 롤백 (12/23, 수동)**: DAG 대신 사람이 직접 `bosch-l3-risk`의 `champion`을 v1 → v2로 옮기고 `/reload`를 불러 `/model`이 v2(기준 점수 0.133675)로 바뀐 것을 확인한 뒤, 다시 v1(0.100595)로 되돌렸습니다. 같은 부품 2325957의 판정은 v2에서 `PASS`(0.106615), 되돌린 뒤에는 전환 전과 같은 `RECHECK`(0.123124)였습니다. v2는 기준 비교에서 보류된 모델이라 승격이 아니라 전환 동작만 확인한 것이고, 과정은 시연 영상으로 남겼습니다. 같은 동작은 [로컬 리허설](#l3-모델-릴리스-검증-리허설)에서도 확인했습니다.
 - **기준의 차이**: 평가 DAG는 `champion`과 비교한 세 조건만 봅니다. 4절의 고정 기준(검출 124건 이상, 오탐 약 11,700건 이하, 재검사 5% 이하)은 아직 DAG에 넣지 않았습니다.
 
